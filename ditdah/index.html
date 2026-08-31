@@ -1,0 +1,1665 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ditdah</title>
+<meta name="description" content="Learn and play with Morse code on a live binary tree. Hold the key, watch the path light up, train your ear, and send secret transmissions.">
+<meta name="theme-color" content="#eaf0ee">
+<meta property="og:title" content="Ditdah — pocket morse trainer">
+<meta property="og:description" content="Hold the key. Watch the tree light up. Learn Morse by feel.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ffffff'/%3E%3Ccircle cx='10' cy='16' r='3.6' fill='%2300a98f'/%3E%3Crect x='17' y='12.4' width='11' height='7.2' rx='3.6' fill='%23f4772e'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Rubik:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap">
+<style>
+/* ==========================================================================
+   DITDAH — design tokens
+   Light is the default world. Dark is defined twice, on purpose:
+   once behind prefers-color-scheme (for viewers who never touch the toggle)
+   and once behind [data-theme="dark"] (so the toggle wins either direction).
+   Never declare a colour anywhere but these blocks.
+   ========================================================================== */
+:root{
+  --bg:#e7eeec; --bg2:#f2f6f5;
+  --card:#ffffff; --well:#f2f7f5; --raise:#ffffff;
+  --ink:#12262e; --muted:#5a7079; --dim:#8fa3aa;
+  --edge:#d7e3e0; --edge2:#e8efed; --line:#c2d4cf;
+  --dit:#00a08a; --dah:#ee6c1f;
+  --ditSoft:#d5f2eb; --dahSoft:#fde5d5;
+  --good:#2c9c4d; --bad:#dc3f3f;
+  --keyTop:#ffffff; --keyBot:#eef4f2;
+  --shadow:0 1px 0 rgba(18,38,46,.04), 0 10px 26px rgba(18,38,46,.07);
+  --shadowKey:0 2px 0 #cfdedb, 0 10px 22px rgba(18,38,46,.12);
+  --treeGlow:0 0 0 rgba(0,0,0,0);
+  --display:"Fredoka","Trebuchet MS",sans-serif;
+  --body:"Rubik","Helvetica Neue",Arial,sans-serif;
+  --mono:"DM Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --r:16px;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0d181d; --bg2:#122229;
+    --card:#152229; --well:#101c22; --raise:#1c2d35;
+    --ink:#e8f1f0; --muted:#9db3bb; --dim:#6d858e;
+    --edge:#243740; --edge2:#1c2b33; --line:#33505b;
+    --dit:#37d6b6; --dah:#ffa04d;
+    --ditSoft:#123830; --dahSoft:#3a2617;
+    --good:#4fd07a; --bad:#ff6b6b;
+    --keyTop:#22343d; --keyBot:#152229;
+    --shadow:0 1px 0 rgba(255,255,255,.03), 0 12px 30px rgba(0,0,0,.35);
+    --shadowKey:0 2px 0 #0b1418, 0 10px 24px rgba(0,0,0,.45);
+    --treeGlow:0 0 8px currentColor;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0d181d; --bg2:#122229;
+  --card:#152229; --well:#101c22; --raise:#1c2d35;
+  --ink:#e8f1f0; --muted:#9db3bb; --dim:#6d858e;
+  --edge:#243740; --edge2:#1c2b33; --line:#33505b;
+  --dit:#37d6b6; --dah:#ffa04d;
+  --ditSoft:#123830; --dahSoft:#3a2617;
+  --good:#4fd07a; --bad:#ff6b6b;
+  --keyTop:#22343d; --keyBot:#152229;
+  --shadow:0 1px 0 rgba(255,255,255,.03), 0 12px 30px rgba(0,0,0,.35);
+  --shadowKey:0 2px 0 #0b1418, 0 10px 24px rgba(0,0,0,.45);
+  --treeGlow:0 0 8px currentColor;
+}
+
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:var(--body); font-size:15px; line-height:1.55;
+  -webkit-font-smoothing:antialiased; overflow-x:hidden;
+  background-image:radial-gradient(1200px 700px at 50% -20%, var(--bg2), transparent 70%);
+}
+h1,h2,h3{margin:0; font-family:var(--display); font-weight:600; letter-spacing:0; text-wrap:balance}
+button{font:inherit; color:inherit; cursor:pointer}
+:focus-visible{outline:3px solid var(--dit); outline-offset:2px; border-radius:6px}
+.mono{font-family:var(--mono); font-variant-numeric:tabular-nums}
+.card{background:var(--card); border:1px solid var(--edge2); border-radius:var(--r); box-shadow:var(--shadow)}
+
+/* the dot-and-dash tag that sits beside every panel title */
+.mtag{display:inline-flex; align-items:center; gap:3px; margin-left:9px; vertical-align:middle; padding-bottom:3px}
+.mtag i{display:block; height:4px; border-radius:2px; background:var(--dit); opacity:.75}
+.mtag i.l{width:12px; background:var(--dah)}
+.mtag i.s{width:4px}
+.mtag i.g{width:5px; background:none}
+
+/* ---------- top rail ---------- */
+.top{
+  position:sticky; top:0; z-index:40; display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+  padding:10px 18px; background:color-mix(in srgb, var(--bg) 88%, transparent);
+  border-bottom:1px solid var(--edge2); backdrop-filter:blur(10px);
+}
+.brand{display:flex; align-items:center; gap:10px; min-width:0}
+.brand h1{font-size:26px; line-height:1; font-weight:700; letter-spacing:-.01em}
+.brand .sig{display:flex; align-items:center; gap:4px}
+.brand .sig i{display:block; height:7px; border-radius:4px; background:var(--dit)}
+.brand .sig i.d{width:7px}
+.brand .sig i.l{width:19px; background:var(--dah)}
+.brand .tag{font-size:12.5px; color:var(--muted)}
+@media(max-width:760px){.brand .tag{display:none}}
+
+.tabs{display:flex; gap:3px; margin-left:auto; padding:4px; background:var(--well); border:1px solid var(--edge2); border-radius:13px}
+.tabs button{
+  border:0; background:transparent; color:var(--muted); padding:7px 15px; border-radius:10px;
+  font-family:var(--display); font-size:14.5px; font-weight:500; transition:.15s;
+}
+.tabs button:hover{color:var(--ink); background:var(--edge2)}
+.tabs button[aria-selected="true"]{background:var(--dit); color:#fff; box-shadow:0 2px 8px color-mix(in srgb, var(--dit) 40%, transparent)}
+.rail-ctl{display:flex; align-items:center; gap:9px}
+.wpm{display:flex; align-items:center; gap:9px; font-size:12px; color:var(--muted)}
+.wpm b{font-family:var(--mono); font-size:13px; color:var(--ink); width:20px; text-align:right; font-weight:500}
+@media(max-width:1000px){.wpm{display:none}}
+input[type=range]{
+  -webkit-appearance:none; appearance:none; height:5px; width:96px; border-radius:3px; background:var(--edge);
+  background-image:linear-gradient(var(--dit),var(--dit)); background-size:var(--fill,50%) 100%; background-repeat:no-repeat; cursor:pointer;
+}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:17px; height:17px; border-radius:50%; background:#fff; border:2px solid var(--dit); box-shadow:0 1px 4px rgba(0,0,0,.2)}
+input[type=range]::-moz-range-thumb{width:15px; height:15px; border:2px solid var(--dit); border-radius:50%; background:#fff}
+.icon{
+  width:36px; height:36px; display:grid; place-items:center; border-radius:11px;
+  border:1px solid var(--edge2); background:var(--well); color:var(--muted); font-size:15px; transition:.15s;
+}
+.icon:hover{color:var(--ink); border-color:var(--edge); background:var(--card); transform:translateY(-1px)}
+.icon.lang{width:auto; padding:0 11px; font-family:var(--display); font-size:13px; font-weight:600; letter-spacing:.04em}
+
+/* ---------- layout ---------- */
+:root{--railH:172px}
+main{
+  display:grid; grid-template-columns:minmax(0,1fr) 366px; gap:18px;
+  max-width:1400px; margin:0 auto; width:100%;
+  padding:18px 18px calc(var(--railH) + 20px);
+}
+.stage{display:flex; flex-direction:column; gap:14px; min-width:0}
+
+/* ---------- the tree ---------- */
+.scope{position:relative; padding:12px 12px 8px; overflow:hidden}
+.scope-head{display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:2px 4px 8px}
+.legend{display:flex; align-items:center; gap:7px; font-size:12.5px; color:var(--muted)}
+.legend .sw{width:12px; height:12px; border-radius:50%; background:var(--dit)}
+.legend .sw.bar{width:22px; height:9px; border-radius:5px; background:var(--dah)}
+.scope .hint{margin-left:auto; font-size:12.5px; color:var(--dim)}
+.rings{display:flex; gap:3px; padding:3px; background:var(--well); border:1px solid var(--edge2); border-radius:10px}
+.rings button{border:0; background:transparent; color:var(--muted); padding:4px 10px; border-radius:7px;
+  font-family:var(--mono); font-size:11.5px; transition:.15s}
+.rings button[aria-pressed="true"]{background:var(--card); color:var(--ink); box-shadow:var(--shadow)}
+/* square by construction, and never taller than the room the rail leaves it */
+.scope svg{display:block; width:100%; height:auto; aspect-ratio:1/1; margin:0 auto;
+  max-width:clamp(280px, calc(100vh - 316px), 800px)}
+
+#tree .edge{stroke:var(--line); stroke-width:2; fill:none; transition:stroke .1s, stroke-width .1s}
+#tree .edge.lit{stroke:var(--ink); stroke-width:3}
+#tree .shape{fill:var(--card); stroke:var(--dit); stroke-opacity:.62; stroke-width:2.4; transition:fill .12s, stroke-opacity .12s, transform .12s}
+#tree .n.dah .shape{stroke:var(--dah)}
+#tree .lbl{font-family:var(--display); font-weight:600; fill:var(--muted); text-anchor:middle;
+  dominant-baseline:central; transition:fill .12s; pointer-events:none}
+#tree .hit{fill:transparent; cursor:pointer}
+#tree .n.empty .shape{fill:var(--edge); stroke:none}
+#tree .n.alt .shape{stroke-opacity:.25}
+#tree .n.alt .lbl{fill:var(--dim); font-size:14px}
+#tree .n.lit .shape{stroke-opacity:1; color:var(--dit); filter:drop-shadow(var(--treeGlow))}
+#tree .n.dit.lit .shape{fill:var(--dit)}
+#tree .n.dah.lit .shape{fill:var(--dah); color:var(--dah)}
+#tree .n.lit .lbl{fill:var(--ink); font-weight:700}
+#tree .n.ghost .shape{stroke-opacity:1; stroke-dasharray:5 4; animation:march 3s linear infinite}
+#tree .n.dit.ghost .shape{fill:var(--ditSoft)}
+#tree .n.dah.ghost .shape{fill:var(--dahSoft)}
+#tree .n.ghost .lbl{fill:var(--ink)}
+#tree .n.right .shape{fill:var(--good); stroke:var(--good); stroke-opacity:1}
+#tree .n.wrong .shape{fill:var(--bad); stroke:var(--bad); stroke-opacity:1}
+#tree .g:hover .lbl{fill:var(--ink)}
+@keyframes march{to{stroke-dashoffset:-36}}
+#tree .core{fill:none; stroke:var(--line); stroke-width:2.4}
+#tree .core.p1{opacity:0; transform-origin:500px 500px}
+.keying #tree .core.p1{stroke:var(--dit); animation:pulse 1.15s ease-out infinite}
+@keyframes pulse{0%{transform:scale(.55); opacity:.8} 100%{transform:scale(2.4); opacity:0}}
+
+/* ---------- readout ---------- */
+.readout{display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:14px}
+.live{display:flex; align-items:center; gap:11px; min-width:104px}
+.live .glyph{font-family:var(--display); font-weight:600; font-size:34px; line-height:1; width:38px; text-align:center; color:var(--ink)}
+.live .glyph.pending{color:var(--dim)}
+.live .sym{font-family:var(--mono); font-size:20px; letter-spacing:.13em; color:var(--dit); min-height:26px}
+.live .sym .dah{color:var(--dah)}
+.tape{
+  font-family:var(--mono); font-size:15.5px; letter-spacing:.09em; color:var(--ink);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  padding:7px 13px; background:var(--well); border:1px solid var(--edge2); border-radius:11px; min-height:36px;
+}
+.tape:empty::before{content:attr(data-ph); color:var(--dim); letter-spacing:0; font-family:var(--body)}
+.tape .err{color:var(--bad)}
+.mini{display:flex; gap:7px}
+.mini button{border:1px solid var(--edge2); background:var(--well); color:var(--muted); border-radius:10px;
+  padding:7px 12px; font-size:12.5px; transition:.15s}
+.mini button:hover{color:var(--ink); border-color:var(--edge); background:var(--card)}
+
+/* ---------- panels ---------- */
+aside{display:flex; flex-direction:column; gap:14px; min-width:0}
+.pane{padding:17px 18px 19px}
+.pane[hidden]{display:none}
+.pane h2{font-size:22px; font-weight:600}
+.pane .sub{font-size:13.5px; color:var(--muted); margin:5px 0 15px}
+.row{display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+.btn{
+  border:1px solid var(--edge); background:var(--card); color:var(--ink); border-radius:12px;
+  padding:9px 16px; font-family:var(--display); font-size:14px; font-weight:500; transition:.14s;
+  box-shadow:0 1px 0 var(--edge2);
+}
+.btn:hover{border-color:var(--dit); color:var(--dit); transform:translateY(-1px)}
+.btn:active{transform:translateY(0)}
+.btn.primary{background:var(--dit); border-color:var(--dit); color:#fff; box-shadow:0 2px 10px color-mix(in srgb, var(--dit) 35%, transparent)}
+.btn.primary:hover{background:color-mix(in srgb, var(--dit) 88%, #000); color:#fff; border-color:transparent}
+.btn:disabled{opacity:.45; cursor:not-allowed; transform:none}
+
+/* ---------- fist ---------- */
+.fist{display:grid; grid-template-columns:84px 1fr; gap:16px; align-items:center}
+.dial{position:relative; width:84px; height:84px; border-radius:50%; display:grid; place-items:center;
+  background:conic-gradient(var(--dit) calc(var(--p,0)*1%), var(--edge2) 0)}
+.dial::after{content:""; position:absolute; inset:8px; border-radius:50%; background:var(--card)}
+.dial .stack{position:relative; z-index:1; display:grid; place-items:center}
+.dial span{font-family:var(--display); font-weight:600; font-size:30px; line-height:1; color:var(--ink)}
+.dial small{font-size:10px; letter-spacing:.1em; color:var(--dim); text-transform:uppercase}
+.meters{display:flex; flex-direction:column; gap:9px}
+.meter .lab{display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin-bottom:4px}
+.meter .lab b{font-family:var(--mono); color:var(--ink); font-weight:400}
+.meter .bar{height:6px; border-radius:4px; background:var(--edge2); overflow:hidden}
+.meter .bar i{display:block; height:100%; border-radius:4px; background:var(--dit); width:0; transition:width .3s ease}
+.meter.warn .bar i{background:var(--dah)}
+.rhythm{margin-top:15px}
+.rhythm .track{position:relative; height:22px; border-radius:7px; background:var(--well); border:1px solid var(--edge2); overflow:hidden}
+.rhythm .track b{position:absolute; top:4px; bottom:4px; border-radius:4px; background:var(--dit)}
+.rhythm .track b.dah{background:var(--dah)}
+.rhythm .track.ideal b{background:var(--edge); opacity:.9}
+.rhythm .cap{display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin:9px 0 5px}
+.hows{margin-top:16px; padding-top:15px; border-top:1px solid var(--edge2)}
+.hows h3{font-size:16px; margin-bottom:9px}
+.hows ol{margin:0; padding-left:18px; display:grid; gap:7px; font-size:13px; color:var(--muted)}
+.hows li::marker{color:var(--dit); font-weight:600}
+.hows b{color:var(--ink); font-weight:600}
+.stat-row{display:flex; gap:18px; margin-top:15px; padding-top:14px; border-top:1px solid var(--edge2)}
+.stat{flex:1}
+.stat b{display:block; font-family:var(--display); font-weight:600; font-size:28px; line-height:1.1; color:var(--ink)}
+.stat span{font-size:11.5px; color:var(--dim)}
+
+/* ---------- learn / drill ---------- */
+.levels{display:grid; grid-template-columns:repeat(auto-fill,minmax(40px,1fr)); gap:6px; margin-bottom:15px}
+.lv{border:1px solid var(--edge2); background:var(--well); border-radius:10px; padding:7px 0; text-align:center;
+  font-family:var(--mono); font-size:12.5px; color:var(--muted); transition:.15s}
+.lv:hover:not(:disabled){border-color:var(--dit); color:var(--ink)}
+.lv.done{color:#fff; background:var(--good); border-color:var(--good)}
+.lv.cur{background:var(--dit); color:#fff; border-color:var(--dit); font-weight:500; box-shadow:0 2px 8px color-mix(in srgb, var(--dit) 40%, transparent)}
+.lv:disabled{opacity:.4; cursor:not-allowed}
+.chars{display:flex; gap:9px; flex-wrap:wrap; margin:2px 0 14px}
+.chip{display:flex; align-items:center; gap:9px; padding:8px 14px; border-radius:12px; background:var(--well); border:1px solid var(--edge2)}
+.chip b{font-family:var(--display); font-weight:600; font-size:25px; line-height:1}
+.chip i{font-family:var(--mono); font-style:normal; font-size:14px; letter-spacing:.09em; color:var(--dah)}
+.prompt{padding:20px 14px; border-radius:14px; background:var(--well); border:1px solid var(--edge2); text-align:center; margin-bottom:13px}
+.prompt .q{font-family:var(--display); font-weight:600; font-size:58px; line-height:1; color:var(--ink)}
+.prompt .say{font-size:13px; color:var(--muted); margin-top:7px}
+.prompt.ok{border-color:var(--good); background:color-mix(in srgb, var(--good) 12%, var(--card))}
+.prompt.no{border-color:var(--bad); background:color-mix(in srgb, var(--bad) 10%, var(--card))}
+.progress{height:6px; border-radius:4px; background:var(--edge2); overflow:hidden; margin-bottom:13px}
+.progress i{display:block; height:100%; background:var(--dit); width:0; transition:width .25s}
+.seg{display:flex; gap:3px; padding:4px; background:var(--well); border:1px solid var(--edge2); border-radius:12px; margin-bottom:13px}
+.seg button{flex:1; border:0; background:transparent; color:var(--muted); padding:7px; border-radius:9px;
+  font-family:var(--display); font-size:13.5px; font-weight:500; transition:.15s}
+.seg button[aria-pressed="true"]{background:var(--card); color:var(--ink); box-shadow:var(--shadow)}
+.note{font-size:13px; color:var(--muted)}
+.note b{color:var(--ink)}
+.copied{color:var(--good)}
+
+/* ---------- send ---------- */
+textarea,input[type=text]{
+  width:100%; background:var(--well); border:1px solid var(--edge2); border-radius:12px; color:var(--ink);
+  padding:11px 13px; font-family:var(--mono); font-size:14px; resize:vertical; line-height:1.6;
+}
+textarea::placeholder,input::placeholder{color:var(--dim)}
+textarea:focus,input[type=text]:focus{outline:none; border-color:var(--dit); box-shadow:0 0 0 3px var(--ditSoft)}
+.out{
+  font-family:var(--mono); font-size:16px; line-height:1.9; letter-spacing:.05em; word-break:break-word;
+  background:var(--well); border:1px solid var(--edge2); border-radius:12px; padding:12px 13px; min-height:74px; margin:11px 0 13px;
+}
+.out .d{color:var(--dit)} .out .h{color:var(--dah)} .out .sp{color:var(--dim)}
+
+/* ---------- key rail ---------- */
+.rail{
+  position:fixed; left:0; right:0; bottom:0; z-index:45; padding:11px 18px calc(11px + env(safe-area-inset-bottom));
+  background:color-mix(in srgb, var(--bg) 90%, transparent); border-top:1px solid var(--edge2); backdrop-filter:blur(10px);
+}
+.rail-in{max-width:1400px; margin:0 auto; display:flex; flex-direction:column; gap:9px}
+.keys-row{display:flex; align-items:center; gap:13px}
+.mode-sw{display:flex; flex-direction:column; gap:3px; padding:4px; background:var(--well); border:1px solid var(--edge2); border-radius:12px}
+.mode-sw button{border:0; background:transparent; color:var(--muted); padding:5px 12px; border-radius:8px;
+  font-family:var(--display); font-size:12.5px; font-weight:500}
+.mode-sw button[aria-pressed="true"]{background:var(--card); color:var(--dit); box-shadow:var(--shadow)}
+.plate{
+  position:relative; flex:1; height:82px; border-radius:20px; overflow:hidden; user-select:none; -webkit-user-select:none;
+  touch-action:none; -webkit-touch-callout:none; border:1px solid var(--edge);
+  background:linear-gradient(var(--keyTop),var(--keyBot)); box-shadow:var(--shadowKey);
+  transition:transform .06s, box-shadow .1s; display:grid; place-items:center; -webkit-tap-highlight-color:transparent;
+}
+.plate:active,.plate.down{transform:translateY(3px); box-shadow:inset 0 0 0 2px var(--dit), 0 1px 0 var(--edge)}
+.plate .cap{position:relative; z-index:2; text-align:center; pointer-events:none; margin-bottom:16px}
+.plate .cap b{display:block; font-family:var(--display); font-weight:600; font-size:26px; color:var(--ink); line-height:1.1}
+.plate .cap span{font-size:12px; color:var(--dim)}
+.plate.down .cap b{color:var(--dit)}
+.fillbar{position:absolute; left:0; top:0; bottom:0; width:0; background:var(--ditSoft); z-index:1}
+.fillbar.over{background:var(--dahSoft)}
+.ruler{position:absolute; inset:0; z-index:1; pointer-events:none}
+.ruler i{position:absolute; top:0; bottom:0; width:2px; background:var(--edge2)}
+.ruler u{position:absolute; bottom:7px; font-size:11px; color:var(--dim); text-decoration:none}
+.paddles{display:none; flex:1; gap:13px}
+.paddles .plate{flex:1}
+.rail.paddle .plate.straight{display:none}
+.rail.paddle .paddles{display:flex}
+.paddles .dit .cap b{color:var(--dit)} .paddles .dah .cap b{color:var(--dah)}
+
+/* ---------- coach (first run) ---------- */
+.coach{
+  position:fixed; left:50%; transform:translateX(-50%); bottom:calc(var(--railH) + 12px); z-index:46; width:min(540px,calc(100% - 32px));
+  padding:16px 18px; display:flex; align-items:center; gap:15px;
+}
+.coach[hidden]{display:none}
+.coach .step{font-family:var(--display); font-weight:600; font-size:17px; color:var(--ink); margin-bottom:3px}
+.coach .body{font-size:13.5px; color:var(--muted)}
+.coach .body b{color:var(--ink)}
+.coach .dots{display:flex; gap:5px; margin-top:9px}
+.coach .dots i{width:7px; height:7px; border-radius:50%; background:var(--edge)}
+.coach .dots i.on{background:var(--dit)}
+.coach .dots i.done{background:var(--good)}
+.coach .x{flex:0 0 auto; align-self:flex-start; border:0; background:transparent; color:var(--dim); font-size:13px; padding:2px 4px}
+.coach .x:hover{color:var(--ink)}
+.coach .grow{flex:1; min-width:0}
+
+/* ---------- modal ---------- */
+.scrim{position:fixed; inset:0; z-index:80; background:color-mix(in srgb, var(--ink) 40%, transparent);
+  backdrop-filter:blur(4px); display:grid; place-items:center; padding:18px}
+.sheet{width:min(540px,100%); max-height:86vh; overflow:auto; padding:24px; border-radius:20px}
+.sheet h2{font-size:26px; margin-bottom:6px}
+.sheet .note{margin-bottom:14px}
+.kbd{font-family:var(--mono); font-size:12px; background:var(--well); border:1px solid var(--edge);
+  border-bottom-width:2px; border-radius:6px; padding:2px 7px; color:var(--ink); white-space:nowrap}
+.keys{display:grid; gap:10px; margin:14px 0}
+.keys div{display:flex; gap:13px; align-items:baseline; font-size:13.5px; color:var(--muted)}
+.keys div span:first-child{min-width:104px; flex:0 0 auto}
+.sheet table{width:100%; border-collapse:collapse; font-size:13.5px}
+.sheet td{padding:4px 6px; border-bottom:1px solid var(--edge2)}
+.sheet td:first-child{font-family:var(--display); font-weight:600; font-size:18px; width:36px}
+.sheet td:last-child{font-family:var(--mono); color:var(--dah); letter-spacing:.1em}
+.pop{position:fixed; right:16px; top:60px; z-index:50; width:262px; padding:16px; display:grid; gap:14px}
+.pop[hidden]{display:none}
+.pop label{display:grid; gap:6px; font-size:12.5px; color:var(--muted)}
+.only-narrow{display:none}
+@media(max-width:1000px){.only-narrow{display:grid}}
+.pop .val{font-family:var(--mono); color:var(--ink); font-size:12.5px}
+.pop input[type=range]{width:100%}
+
+@media(max-width:980px){
+  :root{--railH:164px}
+  main{grid-template-columns:1fr; gap:14px; padding:14px 14px calc(var(--railH) + 16px)}
+  .scope svg{max-width:clamp(240px, calc(100vh - 316px), 800px)}
+  .brand{order:1} .rail-ctl{order:2; margin-left:auto} .tabs{order:3; flex:1 0 100%; margin-left:0}
+  .tabs button{flex:1; padding:8px 6px}
+  .live .glyph{font-size:30px; width:32px}
+  .live{min-width:88px}
+  .mini button{padding:6px 9px; font-size:12px}
+  .ruler u{display:none}
+  .plate{height:74px} .plate .cap b{font-size:23px}
+  .coach{bottom:calc(var(--railH) + 10px)}
+}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important; transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<!-- Every user-visible string carries a data-i18n* hook; see the I18N block in
+     the script and the "Adding a language" section of CLAUDE.md. -->
+<header class="top">
+  <div class="brand">
+    <span class="sig" aria-hidden="true"><i class="d"></i><i class="d"></i><i class="l"></i><i class="d"></i></span>
+    <h1>Ditdah</h1>
+    <span class="tag" data-i18n="brand.tag">pocket morse trainer</span>
+  </div>
+  <nav class="tabs" role="tablist" data-i18n-aria="a11y.modes" aria-label="Modes">
+    <button role="tab" aria-selected="true" data-tab="play" data-i18n="tab.play">Play</button>
+    <button role="tab" aria-selected="false" data-tab="learn" data-i18n="tab.learn">Learn</button>
+    <button role="tab" aria-selected="false" data-tab="drill" data-i18n="tab.drill">Drill</button>
+    <button role="tab" aria-selected="false" data-tab="send" data-i18n="tab.send">Send</button>
+  </nav>
+  <div class="rail-ctl">
+    <label class="wpm"><span data-i18n="ctl.wpm">speed</span>
+      <input id="wpm" type="range" min="5" max="35" step="1" value="15" data-i18n-aria="a11y.wpm" aria-label="Words per minute">
+      <b id="wpmv">15</b></label>
+    <button class="icon lang" id="langBtn" data-i18n-aria="a11y.lang" aria-label="Language">EN</button>
+    <button class="icon" id="themeBtn" data-i18n-aria="a11y.theme" aria-label="Switch theme">&#9789;</button>
+    <button class="icon" id="gearBtn" data-i18n-aria="a11y.sound" aria-label="Sound settings" aria-expanded="false">&#9881;</button>
+    <button class="icon" id="chartBtn" data-i18n-aria="a11y.chart" aria-label="Full code chart">&#9776;</button>
+    <button class="icon" id="helpBtn" data-i18n-aria="a11y.help" aria-label="How it works">?</button>
+  </div>
+</header>
+
+<div class="card pop" id="pop" hidden>
+  <label class="only-narrow"><span data-i18n="ctl.wpm">speed</span> <span class="val" id="wpm2v">15 wpm</span>
+    <input id="wpm2" type="range" min="5" max="35" step="1" value="15" data-i18n-aria="a11y.wpm" aria-label="Words per minute"></label>
+  <label><span data-i18n="pop.tone">tone</span> <span class="val" id="toneV">620 Hz</span>
+    <input id="tone" type="range" min="350" max="1000" step="10" value="620"></label>
+  <label><span data-i18n="pop.vol">volume</span> <span class="val" id="volV">55%</span>
+    <input id="vol" type="range" min="0" max="100" step="1" value="55"></label>
+  <label><span data-i18n="pop.farn">spacing</span> <span class="val" id="farnV">10 wpm</span>
+    <input id="farn" type="range" min="5" max="35" step="1" value="10"></label>
+  <p class="note" style="margin:0" data-i18n="pop.note">Characters keep their real rhythm at your speed, while the gaps between them stretch to this slower one.</p>
+</div>
+
+<main>
+  <section class="stage">
+    <div class="card scope">
+      <div class="scope-head">
+        <span class="legend"><span class="sw"></span> <span data-i18n="legend.dit">dit</span></span>
+        <span class="legend"><span class="sw bar"></span> <span data-i18n="legend.dah">dah</span></span>
+        <div class="rings" role="group" data-i18n-aria="a11y.rings" aria-label="Which characters to show">
+          <button data-rings="letters" aria-pressed="true">A&#8211;Z</button>
+          <button data-rings="all" aria-pressed="false">A&#8211;Z 0&#8211;9</button>
+        </div>
+        <span class="hint" id="scopeHint" data-i18n="scope.hint">tap any node to hear it</span>
+      </div>
+      <svg id="tree" viewBox="130 130 740 740" role="img" data-i18n-aria="a11y.tree"
+           aria-label="Morse code tree. Short signals branch to circles, long signals to bars."></svg>
+    </div>
+  </section>
+
+  <aside>
+    <!-- PLAY -->
+    <section class="card pane" id="p-play">
+      <h2><span data-i18n="fist.title">Your fist</span><span class="mtag" data-mtag></span></h2>
+      <p class="sub" data-i18n="fist.sub">Morse isn't letters, it's rhythm.</p>
+      <div class="fist">
+        <div class="dial" id="dial" style="--p:0"><div class="stack"><span id="fistScore">&#8212;</span><small data-i18n="fist.word">fist</small></div></div>
+        <div class="meters">
+          <div class="meter" id="m-ratio"><div class="lab"><span data-i18n="m.ratio">dah : dit</span><b>&#8212;</b></div><div class="bar"><i></i></div></div>
+          <div class="meter" id="m-gap"><div class="lab"><span data-i18n="m.gap">gaps</span><b>&#8212;</b></div><div class="bar"><i></i></div></div>
+          <div class="meter" id="m-even"><div class="lab"><span data-i18n="m.even">evenness</span><b>&#8212;</b></div><div class="bar"><i></i></div></div>
+        </div>
+      </div>
+      <div class="rhythm">
+        <div class="cap"><span data-i18n="fist.yousent">you sent</span><span id="rhythmChar"></span></div>
+        <div class="track" id="trkYou"></div>
+        <div class="cap"><span data-i18n="fist.textbook">textbook</span><span id="rhythmIdeal"></span></div>
+        <div class="track ideal" id="trkIdeal"></div>
+      </div>
+      <div class="hows">
+        <h3 data-i18n="hows.title">Reading the tree</h3>
+        <ol>
+          <li data-i18n-html="hows.1">Start at the beacon in the middle.</li>
+          <li data-i18n-html="hows.2">Every character is one walk outward.</li>
+          <li data-i18n-html="hows.3">Four rings covers the alphabet.</li>
+        </ol>
+      </div>
+      <div class="stat-row">
+        <div class="stat"><b id="statChars">0</b><span data-i18n="stat.chars">characters</span></div>
+        <div class="stat"><b id="statBest">&#8212;</b><span data-i18n="stat.best">best fist</span></div>
+        <div class="stat"><b id="statAvg">&#8212;</b><span data-i18n="stat.avg">average</span></div>
+      </div>
+    </section>
+
+    <!-- LEARN -->
+    <section class="card pane" id="p-learn" hidden>
+      <h2><span data-i18n="learn.title">Academy</span><span class="mtag" data-mtag></span></h2>
+      <p class="sub" id="learnSub">Two new characters per level.</p>
+      <div class="levels" id="levels"></div>
+      <div id="learnHome">
+        <div class="chars" id="learnChars"></div>
+        <div class="row">
+          <button class="btn primary" id="studyBtn" data-i18n="btn.study">Study</button>
+          <button class="btn" id="startLesson" data-i18n="btn.startLesson">Start lesson</button>
+        </div>
+        <p class="note" style="margin-top:13px" id="learnTip" data-i18n="learn.tip">Study plays each character and traces its path.</p>
+      </div>
+      <div id="learnRun" hidden>
+        <div class="progress"><i id="lessonBar"></i></div>
+        <div class="prompt" id="lessonPrompt"><div class="q" id="lessonQ">&#183;</div><div class="say" id="lessonSay"></div></div>
+        <div class="row">
+          <button class="btn" id="replayBtn" data-i18n="btn.replay">Replay</button>
+          <button class="btn" id="quitLesson" data-i18n="btn.quit">Quit</button>
+          <span class="note" id="lessonScore" style="margin-left:auto"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- DRILL -->
+    <section class="card pane" id="p-drill" hidden>
+      <h2><span data-i18n="drill.title">Drill</span><span class="mtag" data-mtag></span></h2>
+      <p class="sub" data-i18n="drill.sub">Sixty seconds. Every correct answer builds a streak.</p>
+      <div id="drillHome">
+        <div class="seg" role="group" data-i18n-aria="a11y.pool" aria-label="Character pool">
+          <button data-pool="learned" aria-pressed="true" data-i18n="pool.learned">Unlocked</button>
+          <button data-pool="letters" aria-pressed="false">A&#8211;Z</button>
+          <button data-pool="all" aria-pressed="false">A&#8211;Z 0&#8211;9</button>
+        </div>
+        <div class="row">
+          <button class="btn primary" data-game="ear" data-i18n="game.ear">Ear rush</button>
+          <button class="btn" data-game="send" data-i18n="game.send">Send rush</button>
+        </div>
+        <div class="stat-row">
+          <div class="stat"><b id="bestEar">0</b><span data-i18n="best.ear">best ear rush</span></div>
+          <div class="stat"><b id="bestSend">0</b><span data-i18n="best.send">best send rush</span></div>
+        </div>
+        <p class="note" style="margin-top:13px" data-i18n-html="drill.note">Ear rush plays a character. Send rush shows one.</p>
+      </div>
+      <div id="drillRun" hidden>
+        <div class="progress"><i id="drillBar"></i></div>
+        <div class="prompt" id="drillPrompt"><div class="q" id="drillQ">&#183;</div><div class="say" id="drillSay"></div></div>
+        <div class="stat-row" style="border-top:0; padding-top:0; margin-top:0">
+          <div class="stat"><b id="drillScore">0</b><span data-i18n="stat.score">score</span></div>
+          <div class="stat"><b id="drillStreak">0</b><span data-i18n="stat.streak">streak</span></div>
+          <div class="stat"><b id="drillTime">60</b><span data-i18n="stat.time">seconds</span></div>
+        </div>
+        <div class="row" style="margin-top:13px"><button class="btn" id="quitDrill" data-i18n="btn.stop">Stop</button></div>
+      </div>
+    </section>
+
+    <!-- SEND -->
+    <section class="card pane" id="p-send" hidden>
+      <h2><span data-i18n="send.title">Send</span><span class="mtag" data-mtag></span></h2>
+      <p class="sub" data-i18n="send.sub">Write it out, hear it, or hide it in a link.</p>
+      <div class="seg" role="group" data-i18n-aria="a11y.dir" aria-label="Direction">
+        <button data-dir="enc" aria-pressed="true" data-i18n="dir.enc">Text &#8594; Morse</button>
+        <button data-dir="dec" aria-pressed="false" data-i18n="dir.dec">Morse &#8594; Text</button>
+      </div>
+      <textarea id="txIn" rows="3" spellcheck="false" data-i18n-ph="send.ph" placeholder="HELLO WORLD"></textarea>
+      <div class="out mono" id="txOut"></div>
+      <div class="row">
+        <button class="btn primary" id="playTx" data-i18n="btn.play">Play</button>
+        <button class="btn" id="stopTx" data-i18n="btn.stop">Stop</button>
+        <button class="btn" id="copyTx" data-i18n="btn.copy">Copy</button>
+        <button class="btn" id="linkTx" data-i18n="btn.link">Secret link</button>
+      </div>
+      <p class="note" style="margin-top:13px" id="txNote" data-i18n="send.note">A secret link carries the message in the address itself.</p>
+    </section>
+  </aside>
+</main>
+
+<div class="card coach" id="coach" hidden>
+  <div class="grow">
+    <div class="step" id="coachStep"></div>
+    <div class="body" id="coachBody"></div>
+    <div class="dots" id="coachDots"><i class="on"></i><i></i><i></i></div>
+  </div>
+  <button class="x" id="coachSkip" data-i18n="coach.skip">skip</button>
+</div>
+
+<footer class="rail" id="rail">
+  <div class="rail-in">
+    <div class="readout">
+      <div class="live">
+        <div class="glyph pending" id="glyph" aria-live="polite">&#183;</div>
+        <div class="sym mono" id="sym"></div>
+      </div>
+      <div class="tape mono" id="tape" data-i18n-dataph="tape.ph" data-ph="decoded text appears here" aria-live="polite"></div>
+      <div class="mini">
+        <button id="undoBtn" data-i18n-aria="a11y.back" aria-label="Delete last character">&#9003;</button>
+        <button id="clearBtn" data-i18n="btn.clear">clear</button>
+      </div>
+    </div>
+    <div class="keys-row">
+    <div class="mode-sw" role="group" data-i18n-aria="a11y.keytype" aria-label="Key type">
+      <button data-key="straight" aria-pressed="true" data-i18n="key.straight">Straight</button>
+      <button data-key="paddle" aria-pressed="false" data-i18n="key.paddle">Paddle</button>
+    </div>
+    <div class="plate straight" id="plate" role="button" tabindex="0" data-i18n-aria="a11y.key" aria-label="Morse key. Hold to send.">
+      <div class="fillbar" id="fill"></div>
+      <div class="ruler"><i style="left:40%"></i><u style="left:3%" data-i18n="legend.dit">dit</u><u style="left:42%" data-i18n="legend.dah">dah</u></div>
+      <div class="cap"><b data-i18n="key.hold">HOLD</b><span data-i18n="key.holdSub">space bar &#183; or press here</span></div>
+    </div>
+    <div class="paddles">
+      <div class="plate dit" id="padDit" role="button" tabindex="0" data-i18n-aria="a11y.dit" aria-label="Send a dit">
+        <div class="cap"><b data-i18n="key.ditCap">DIT</b><span data-i18n="key.ditSub">&#8592; left arrow</span></div></div>
+      <div class="plate dah" id="padDah" role="button" tabindex="0" data-i18n-aria="a11y.dah" aria-label="Send a dah">
+        <div class="cap"><b data-i18n="key.dahCap">DAH</b><span data-i18n="key.dahSub">right arrow &#8594;</span></div></div>
+    </div>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function(){
+"use strict";
+var $=function(s,r){return (r||document).querySelector(s)},
+    $$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
+
+/* ==========================================================================
+   1. I18N
+   Every key exists in every language. Add a language by copying the `en`
+   block, translating the values, and adding its code to LANGS — nothing else
+   in the file needs to change. {braces} are filled by t(key, vars).
+   Strings used with data-i18n-html (and the *Html keys) may contain <b>.
+   ========================================================================== */
+var LANGS=["en","es"];
+var I18N={
+en:{
+ "brand.tag":"pocket morse trainer",
+ "tab.play":"Play","tab.learn":"Learn","tab.drill":"Drill","tab.send":"Send",
+ "ctl.wpm":"speed",
+ "a11y.modes":"Modes","a11y.wpm":"Words per minute","a11y.lang":"Language","a11y.theme":"Switch theme",
+ "a11y.sound":"Sound settings","a11y.chart":"Full code chart","a11y.help":"How it works",
+ "a11y.rings":"Which characters to show","a11y.tree":"Morse code tree. Short signals branch to circles, long signals to bars.",
+ "a11y.back":"Delete last character","a11y.pool":"Character pool","a11y.dir":"Direction",
+ "a11y.keytype":"Key type","a11y.key":"Morse key. Hold to send.","a11y.dit":"Send a dit","a11y.dah":"Send a dah",
+ "pop.tone":"tone","pop.vol":"volume","pop.farn":"spacing",
+ "pop.note":"Characters keep their real rhythm at your speed, while the gaps between them stretch to this slower one — when Ditdah sends and when you do. Room to think without learning the wrong rhythm.",
+ "legend.dit":"dit","legend.dah":"dah",
+ "scope.hint":"tap any node to hear it",
+ "tape.ph":"decoded text appears here",
+ "btn.clear":"clear",
+ "fist.title":"Your fist","fist.word":"fist",
+ "fist.sub":"Morse isn't letters, it's rhythm. A dah lasts exactly three dits, and the gap between them lasts one. Here's how close you got.",
+ "m.ratio":"dah : dit","m.gap":"gaps","m.even":"evenness",
+ "fist.yousent":"you sent","fist.textbook":"textbook","fist.at":"at {n} wpm",
+ "hows.title":"Reading the tree",
+ "hows.1":"Start at the beacon in the middle. <b>Circles</b> are dits, <b>bars</b> are dahs.",
+ "hows.2":"Every character is one walk outward — <b>E</b> is a single dit, <b>S</b> is three of them.",
+ "hows.3":"Four rings covers the whole alphabet. The fifth holds the digits.",
+ "stat.chars":"characters","stat.best":"best fist","stat.avg":"average",
+ "learn.title":"Academy",
+ "learn.level":"Level {n} of {m} · {chars}","learn.passed":" · passed","learn.and":" and ",
+ "btn.study":"Study","btn.startLesson":"Start lesson","btn.replay":"Replay","btn.quit":"Quit",
+ "learn.tip":"Two new characters per level, in the order that keeps them hardest to confuse. Study plays each one and traces its path down the tree; the lesson then asks you to hear it and to send it. Ten right out of twelve unlocks the next level.",
+ "learn.studying":"<b>{ch}</b> — {code}. {words}",
+ "q.listen":"listen — type it, or tap it on the tree","q.send":"send it — {code}",
+ "q.correct":"correct — {code}","q.wrong":"that was <b>{ch}</b> · {code}","q.gave":" — you sent {given}",
+ "learn.scoreOf":"{a} of {b}",
+ "res.pass":"Level cleared","res.fail":"Not yet",
+ "res.passBody":"You read {a} of {b}. {next}",
+ "res.next":"Level {n} is open — {chars} next.","res.last":"That was the last level. You know the whole alphabet.",
+ "res.failBody":"You read {a} of {b}. Ten gets you through. Study the two characters again and listen for the rhythm, not the dots.",
+ "btn.back":"Back",
+ "drill.title":"Drill","drill.sub":"Sixty seconds. Every correct answer builds a streak, and the streak multiplies.",
+ "pool.learned":"Unlocked","game.ear":"Ear rush","game.send":"Send rush",
+ "best.ear":"best ear rush","best.send":"best send rush",
+ "drill.note":"<b>Ear rush</b> plays a character — type it or tap it on the tree. <b>Send rush</b> shows a character — key it.",
+ "d.ear":"type it or tap it","d.send":"key it","d.was":"was <b>{ch}</b> · {code}",
+ "stat.score":"score","stat.streak":"streak","stat.time":"seconds","btn.stop":"Stop",
+ "res.time":"Time","res.points":"{n} points","res.record":" — a new record.","res.best":". Your best is {n}.",
+ "btn.later":"Again later",
+ "send.title":"Send","send.sub":"Write it out, hear it, or hide it in a link that only decodes for whoever can read it.",
+ "dir.enc":"Text → Morse","dir.dec":"Morse → Text","send.ph":"HELLO WORLD",
+ "btn.play":"Play","btn.copy":"Copy","btn.link":"Secret link",
+ "send.note":"A secret link carries the message in the address itself — nothing is stored on a server. Whoever opens it gets a transmission to decode.",
+ "send.copied":"copied","send.linkCopied":"link copied",
+ "send.empty":"Write something first — the message travels inside the link.",
+ "send.linkNote":"Link copied. Whoever opens it gets your message as a transmission to decode — it lives nowhere but in the link.",
+ "key.straight":"Straight","key.paddle":"Paddle","key.hold":"HOLD","key.holdSub":"space bar · or press here",
+ "key.ditCap":"DIT","key.dahCap":"DAH","key.ditSub":"← left arrow","key.dahSub":"right arrow →",
+ "help.title":"How it works",
+ "help.body":"Every Morse character is a walk down a binary tree. A short signal — a <b>dit</b> — branches to a circle. A long one — a <b>dah</b>, exactly three dits long — branches to a bar. Four steps gets you every letter; five gets you the digits.",
+ "help.k1":"hold to key. Short press = dit, long = dah","help.k2":"dit and dah, in paddle mode",
+ "help.k3":"look a character up on the tree (or answer a question)","help.k4":"rub out the last character",
+ "help.k5":"clear the tape",
+ "help.foot":"Stop keying and the character commits itself; hold the pause longer and you get a word space. How patient that pause is follows the spacing setting under the gear — slow it down while you are still finding the letters.",
+ "btn.got":"Got it","help.intro":"Replay the intro",
+ "chart.title":"The whole chart","chart.note":"Tap any node on the tree to hear it.","btn.close":"Close",
+ "rx.title":"Incoming transmission",
+ "rx.note":"Somebody sent you this in Morse. Play it, write down what you hear, then check yourself.",
+ "rx.slow":"Play slowly","rx.reveal":"Reveal","rx.ph":"what did you hear?",
+ "rx.perfect":"you read it perfectly","rx.was":"that was the message",
+ "coach.title1":"Start with the shortest thing there is","coach.b1":"Tap the key once, quickly.",
+ "coach.title2":"Now the long one","coach.b2":"Hold the key a little longer.",
+ "coach.title3":"Put two together","coach.b3":"Two quick taps, one after the other.",
+ "coach.gotE":"That's <b>E</b> — one dit. The shortest letter in Morse, because it's the commonest.",
+ "coach.gotT":"That's <b>T</b> — one dah. Now you have both halves of the tree.",
+ "coach.gotI":"That's <b>I</b> — two dits. You just walked two steps down the same branch.",
+ "coach.retry":"That came out as <b>{ch}</b>. Try again.",
+ "coach.retryNone":"Nothing came through. Try again.",
+ "coach.doneTitle":"That's three letters in under a minute",
+ "coach.done":"E, T and I. Everything else is the same walk, only longer — and the tree lights the way every time.",
+ "coach.learn":"Teach me more","coach.stay":"Let me play","coach.skip":"skip"
+},
+es:{
+ "brand.tag":"entrenador de morse de bolsillo",
+ "tab.play":"Jugar","tab.learn":"Aprender","tab.drill":"Reto","tab.send":"Enviar",
+ "ctl.wpm":"velocidad",
+ "a11y.modes":"Modos","a11y.wpm":"Palabras por minuto","a11y.lang":"Idioma","a11y.theme":"Cambiar el tema",
+ "a11y.sound":"Ajustes de sonido","a11y.chart":"Tabla completa","a11y.help":"Cómo funciona",
+ "a11y.rings":"Qué caracteres mostrar","a11y.tree":"Árbol del código morse. Las señales cortas bajan a círculos y las largas a barras.",
+ "a11y.back":"Borrar el último carácter","a11y.pool":"Caracteres del reto","a11y.dir":"Dirección",
+ "a11y.keytype":"Tipo de manipulador","a11y.key":"Manipulador de morse. Mantén pulsado para enviar.",
+ "a11y.dit":"Enviar un punto","a11y.dah":"Enviar una raya",
+ "pop.tone":"tono","pop.vol":"volumen","pop.farn":"separación",
+ "pop.note":"Los caracteres mantienen su ritmo real a tu velocidad, pero los huecos entre ellos se estiran a esta velocidad más lenta — cuando envía Ditdah y cuando envías tú. Tiempo para pensar sin aprender el ritmo equivocado.",
+ "legend.dit":"punto","legend.dah":"raya",
+ "scope.hint":"pulsa cualquier nodo para oírlo",
+ "tape.ph":"aquí aparece el texto descifrado",
+ "btn.clear":"borrar",
+ "fist.title":"Tu pulso","fist.word":"pulso",
+ "fist.sub":"El morse no son letras, es ritmo. Una raya dura exactamente tres puntos, y el hueco entre ellos dura uno. Esto es lo cerca que quedaste.",
+ "m.ratio":"raya : punto","m.gap":"huecos","m.even":"regularidad",
+ "fist.yousent":"enviaste","fist.textbook":"el manual","fist.at":"a {n} ppm",
+ "hows.title":"Cómo leer el árbol",
+ "hows.1":"Empieza en el faro del centro. Los <b>círculos</b> son puntos y las <b>barras</b> son rayas.",
+ "hows.2":"Cada carácter es un camino hacia afuera: la <b>E</b> es un solo punto y la <b>S</b> son tres.",
+ "hows.3":"Con cuatro anillos tienes todo el alfabeto. El quinto guarda los dígitos.",
+ "stat.chars":"caracteres","stat.best":"mejor pulso","stat.avg":"promedio",
+ "learn.title":"Academia",
+ "learn.level":"Nivel {n} de {m} · {chars}","learn.passed":" · aprobado","learn.and":" y ",
+ "btn.study":"Estudiar","btn.startLesson":"Empezar la lección","btn.replay":"Repetir","btn.quit":"Salir",
+ "learn.tip":"Dos caracteres nuevos por nivel, en el orden que los hace más difíciles de confundir. Estudiar reproduce cada uno y traza su camino por el árbol; después la lección te pide reconocerlo de oído y enviarlo. Diez aciertos de doce abren el siguiente nivel.",
+ "learn.studying":"<b>{ch}</b> — {code}. {words}",
+ "q.listen":"escucha — escríbelo, o púlsalo en el árbol","q.send":"envíalo — {code}",
+ "q.correct":"correcto — {code}","q.wrong":"era una <b>{ch}</b> · {code}","q.gave":" — enviaste {given}",
+ "learn.scoreOf":"{a} de {b}",
+ "res.pass":"Nivel superado","res.fail":"Todavía no",
+ "res.passBody":"Acertaste {a} de {b}. {next}",
+ "res.next":"El nivel {n} ya está abierto: ahora vienen {chars}.","res.last":"Ese era el último nivel. Ya conoces el alfabeto entero.",
+ "res.failBody":"Acertaste {a} de {b}, y con diez pasas. Estudia otra vez los dos caracteres y escucha el ritmo, no los puntos.",
+ "btn.back":"Volver",
+ "drill.title":"Reto","drill.sub":"Sesenta segundos. Cada acierto alarga la racha, y la racha multiplica.",
+ "pool.learned":"Desbloqueadas","game.ear":"Ráfaga de oído","game.send":"Ráfaga de envío",
+ "best.ear":"mejor de oído","best.send":"mejor de envío",
+ "drill.note":"La <b>ráfaga de oído</b> reproduce un carácter: escríbelo o púlsalo en el árbol. La <b>ráfaga de envío</b> te muestra uno: manipúlalo.",
+ "d.ear":"escríbelo o púlsalo","d.send":"manipúlalo","d.was":"era una <b>{ch}</b> · {code}",
+ "stat.score":"puntos","stat.streak":"racha","stat.time":"segundos","btn.stop":"Parar",
+ "res.time":"Se acabó el tiempo","res.points":"{n} puntos","res.record":" — nuevo récord.","res.best":". Tu mejor marca es {n}.",
+ "btn.later":"Otra vez luego",
+ "send.title":"Enviar","send.sub":"Escríbelo, escúchalo, o escóndelo en un enlace que solo descifra quien sepa leerlo.",
+ "dir.enc":"Texto → Morse","dir.dec":"Morse → Texto","send.ph":"HOLA MUNDO",
+ "btn.play":"Reproducir","btn.copy":"Copiar","btn.link":"Enlace secreto",
+ "send.note":"Un enlace secreto lleva el mensaje en la propia dirección — no se guarda nada en ningún servidor. Quien lo abra recibe una transmisión para descifrar.",
+ "send.copied":"copiado","send.linkCopied":"enlace copiado",
+ "send.empty":"Escribe algo primero — el mensaje viaja dentro del enlace.",
+ "send.linkNote":"Enlace copiado. Quien lo abra recibirá tu mensaje como una transmisión para descifrar — no vive en ningún sitio salvo en el enlace.",
+ "key.straight":"Vertical","key.paddle":"Paleta","key.hold":"MANTÉN","key.holdSub":"barra espaciadora · o pulsa aquí",
+ "key.ditCap":"PUNTO","key.dahCap":"RAYA","key.ditSub":"← flecha izquierda","key.dahSub":"flecha derecha →",
+ "help.title":"Cómo funciona",
+ "help.body":"Cada carácter del morse es un camino por un árbol binario. Una señal corta — un <b>punto</b> — baja hacia un círculo. Una larga — una <b>raya</b>, que dura exactamente tres puntos — baja hacia una barra. Con cuatro pasos tienes todas las letras; con cinco, los dígitos.",
+ "help.k1":"mantén pulsado para manipular. Pulsación corta = punto, larga = raya",
+ "help.k2":"punto y raya, en modo paleta",
+ "help.k3":"busca un carácter en el árbol (o responde a una pregunta)","help.k4":"borra el último carácter",
+ "help.k5":"limpia la cinta",
+ "help.foot":"Deja de manipular y el carácter se cierra solo; alarga la pausa y saldrá un espacio. Lo paciente que es esa pausa depende del ajuste de separación, bajo el engranaje — bájalo mientras todavía estás buscando las letras.",
+ "btn.got":"Entendido","help.intro":"Ver la introducción otra vez",
+ "chart.title":"La tabla completa","chart.note":"Pulsa cualquier nodo del árbol para oírlo.","btn.close":"Cerrar",
+ "rx.title":"Transmisión entrante",
+ "rx.note":"Alguien te ha mandado esto en morse. Reprodúcelo, apunta lo que oigas y después compruébalo.",
+ "rx.slow":"Más despacio","rx.reveal":"Revelar","rx.ph":"¿qué has oído?",
+ "rx.perfect":"lo has leído perfectamente","rx.was":"ese era el mensaje",
+ "coach.title1":"Empecemos por lo más corto que existe","coach.b1":"Pulsa la tecla una vez, rápido.",
+ "coach.title2":"Ahora la larga","coach.b2":"Mantén la tecla un poco más de tiempo.",
+ "coach.title3":"Junta dos","coach.b3":"Dos toques rápidos, uno detrás del otro.",
+ "coach.gotE":"Eso es una <b>E</b>: un punto. La letra más corta del morse, porque es la más frecuente.",
+ "coach.gotT":"Eso es una <b>T</b>: una raya. Ya tienes las dos mitades del árbol.",
+ "coach.gotI":"Eso es una <b>I</b>: dos puntos. Acabas de bajar dos pasos por la misma rama.",
+ "coach.retry":"Ha salido una <b>{ch}</b>. Inténtalo otra vez.",
+ "coach.retryNone":"No ha llegado nada. Inténtalo otra vez.",
+ "coach.doneTitle":"Tres letras en menos de un minuto",
+ "coach.done":"E, T e I. Todo lo demás es el mismo camino, solo que más largo — y el árbol te lo alumbra cada vez.",
+ "coach.learn":"Enséñame más","coach.stay":"Déjame jugar","coach.skip":"saltar"
+}
+};
+var lang="en";
+function t(k,v){
+  var s=(I18N[lang]&&I18N[lang][k])!==undefined?I18N[lang][k]:(I18N.en[k]!==undefined?I18N.en[k]:k);
+  if(v) for(var p in v) s=s.split("{"+p+"}").join(v[p]);
+  return s;
+}
+
+/* ==========================================================================
+   2. CODE TABLE + STATE
+   ========================================================================== */
+var CODE={
+ A:".-",B:"-...",C:"-.-.",D:"-..",E:".",F:"..-.",G:"--.",H:"....",I:"..",J:".---",
+ K:"-.-",L:".-..",M:"--",N:"-.",O:"---",P:".--.",Q:"--.-",R:".-.",S:"...",T:"-",
+ U:"..-",V:"...-",W:".--",X:"-..-",Y:"-.--",Z:"--..",
+ "0":"-----","1":".----","2":"..---","3":"...--","4":"....-","5":".....",
+ "6":"-....","7":"--...","8":"---..","9":"----.",
+ ".":".-.-.-",",":"--..--","?":"..--..","'":".----.","!":"-.-.--","/":"-..-.",
+ "(":"-.--.",")":"-.--.-","&":".-...",":":"---...",";":"-.-.-.","=":"-...-",
+ "+":".-.-.","-":"-....-","_":"..--.-",'"':".-..-.","@":".--.-."
+};
+var FROM={}; for(var k in CODE) FROM[CODE[k]]=k;
+/* the four non-English letters that sit in otherwise empty slots */
+var ALT={"..--":"Ü",".-.-":"Ä","---.":"Ö","----":"CH"};
+var LETTERS="ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+var DIGITS="0123456789".split("");
+/* Koch order — pairs chosen so that neighbouring lessons are hard to confuse */
+var ORDER=["K","M","R","S","U","A","P","T","L","O","W","I","N","J","E","F","0","Y",
+           "V","G","5","Q","9","Z","H","3","8","B","4","2","7","C","1","D","6","X"];
+var LEVELS=[]; for(var i=0;i<ORDER.length;i+=2) LEVELS.push(ORDER.slice(i,i+2));
+
+var S={wpm:15,farn:10,tone:620,vol:.55,muted:false,keyMode:"straight",tab:"play",
+       rings:"letters",theme:"auto",lang:null,seenCoach:false,
+       buffer:"",text:"",down:false,tDown:0,tUp:0,els:[],charStart:0,
+       chars:0,fistSum:0,fistN:0,bestFist:0,
+       level:1,done:{},bestEar:0,bestSend:0,pool:"learned",dir:"enc"};
+var SAVED=["wpm","farn","tone","vol","muted","level","bestEar","bestSend","bestFist",
+           "keyMode","rings","theme","lang","seenCoach"];
+var LS="ditdah.v1";
+function load(){try{
+  var d=JSON.parse(localStorage.getItem(LS)||"{}");
+  SAVED.forEach(function(p){ if(d[p]!==undefined) S[p]=d[p]; });
+  if(d.done) S.done=d.done;
+}catch(e){}}
+function save(){try{
+  var o={done:S.done}; SAVED.forEach(function(p){o[p]=S[p]});
+  localStorage.setItem(LS,JSON.stringify(o));
+}catch(e){}}
+/* element length is judged at character speed; the pauses between characters
+   follow the slower Farnsworth speed, so beginners get room to think */
+function unit(){return 1200/S.wpm;}
+function gapUnit(){return 1200/Math.min(S.farn,S.wpm);}
+function unlocked(){var a=[];for(var i=0;i<S.level&&i<LEVELS.length;i++)a=a.concat(LEVELS[i]);return a;}
+function pretty(code){return code.replace(/\./g,"·").replace(/-/g,"−");}
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function words(code){ /* ".-" -> "dit dah" in the current language */
+  return code.split("").map(function(c){return c==="."?t("legend.dit"):t("legend.dah")}).join(" ");
+}
+
+/* ==========================================================================
+   3. APPLYING A LANGUAGE
+   ========================================================================== */
+function mtagHTML(text){
+  var w=String(text).trim().split(/\s+/)[0].normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase();
+  var out="",n=0;
+  for(var i=0;i<w.length&&n<4;i++){
+    var c=CODE[w[i]]; if(!c)continue;
+    if(n++) out+='<i class="g"></i>';
+    for(var j=0;j<c.length;j++) out+='<i class="'+(c[j]==="."?"s":"l")+'"></i>';
+  }
+  return out;
+}
+function applyLang(){
+  document.documentElement.lang=lang;
+  $$("[data-i18n]").forEach(function(el){el.textContent=t(el.getAttribute("data-i18n"))});
+  $$("[data-i18n-html]").forEach(function(el){el.innerHTML=t(el.getAttribute("data-i18n-html"))});
+  $$("[data-i18n-ph]").forEach(function(el){el.placeholder=t(el.getAttribute("data-i18n-ph"))});
+  $$("[data-i18n-aria]").forEach(function(el){el.setAttribute("aria-label",t(el.getAttribute("data-i18n-aria")))});
+  $$("[data-i18n-dataph]").forEach(function(el){el.setAttribute("data-ph",t(el.getAttribute("data-i18n-dataph")))});
+  $$("[data-mtag]").forEach(function(el){
+    var h=el.parentElement.querySelector("[data-i18n]");
+    el.innerHTML=mtagHTML(h?h.textContent:"");
+  });
+  var lb=$("#langBtn");
+  lb.textContent=lang.toUpperCase();
+  lb.title=lang==="en"?"Español":"English";
+  renderLevels(); renderChars(); renderTx(); paint();
+  if(coach.on) coachRender();
+}
+function setLang(l){ lang=l; S.lang=l; save(); applyLang(); }
+
+/* ==========================================================================
+   4. AUDIO — one live oscillator for keying, scheduled beeps for playback
+   ========================================================================== */
+var ac=null,master=null,liveOsc=null,liveGain=null,playTok=0,sources=[],timers=[];
+function audio(){
+  if(!ac){var AC=window.AudioContext||window.webkitAudioContext; if(!AC)return null;
+    ac=new AC(); master=ac.createGain(); master.gain.value=S.muted?0:S.vol; master.connect(ac.destination);}
+  if(ac.state==="suspended") ac.resume();
+  return ac;
+}
+function setVol(){if(master)master.gain.value=S.muted?0:S.vol;}
+function toneOn(){
+  if(!audio()||liveOsc)return; var t0=ac.currentTime;
+  liveOsc=ac.createOscillator(); liveGain=ac.createGain();
+  liveOsc.type="sine"; liveOsc.frequency.value=S.tone;
+  liveGain.gain.setValueAtTime(0,t0); liveGain.gain.linearRampToValueAtTime(1,t0+.006);
+  liveOsc.connect(liveGain); liveGain.connect(master); liveOsc.start();
+}
+function toneOff(){
+  if(!liveOsc)return; var t0=ac.currentTime,o=liveOsc,g=liveGain; liveOsc=null; liveGain=null;
+  g.gain.cancelScheduledValues(t0); g.gain.setValueAtTime(g.gain.value,t0);
+  g.gain.linearRampToValueAtTime(0,t0+.008); o.stop(t0+.04);
+}
+function beep(at,dur){
+  if(!audio())return; dur=Math.max(dur,.02);
+  var o=ac.createOscillator(),g=ac.createGain();
+  o.type="sine"; o.frequency.value=S.tone; o.connect(g); g.connect(master);
+  g.gain.setValueAtTime(0,at); g.gain.linearRampToValueAtTime(1,at+.006);
+  g.gain.setValueAtTime(1,at+dur-.006); g.gain.linearRampToValueAtTime(0,at+dur);
+  o.start(at); o.stop(at+dur+.03); sources.push(o);
+}
+function stopAll(){
+  playTok++;
+  sources.forEach(function(o){try{o.stop()}catch(e){}}); sources=[];
+  timers.forEach(clearTimeout); timers=[];
+  lightPath("");
+}
+function later(fn,ms){timers.push(setTimeout(fn,Math.max(0,ms)));}
+/* one raw code, traced down the tree as it sounds */
+function playCode(code){
+  if(!audio())return; stopAll();
+  var tok=playTok,cu=1200/S.wpm/1000,t0=ac.currentTime+.06;
+  code.split("").forEach(function(c,j){
+    var d=(c==="."?1:3)*cu,pre=code.slice(0,j+1),at=t0;
+    later(function(){ if(tok===playTok) lightPath(pre); },(at-ac.currentTime)*1000);
+    beep(t0,d); t0+=d+cu;
+  });
+  later(function(){ if(tok===playTok) lightPath(""); },(t0-ac.currentTime)*1000+220);
+}
+/* a whole string; resolves true only if it played to the end uninterrupted */
+function playText(txt,opts){
+  opts=opts||{}; if(!audio())return Promise.resolve(false);
+  stopAll(); var tok=playTok,trace=opts.trace!==false;
+  var cu=1200/S.wpm/1000,gu=1200/Math.min(S.farn,S.wpm)/1000;
+  var t0=ac.currentTime+.07,start=t0,marks=[],s=String(txt).toUpperCase();
+  for(var i=0;i<s.length;i++){
+    var ch=s[i];
+    if(ch===" "){ t0+=gu*4; continue; }
+    var code=CODE[ch]; if(!code) continue;
+    for(var j=0;j<code.length;j++){
+      var d=(code[j]==="."?1:3)*cu;
+      beep(t0,d); marks.push({at:t0,code:code.slice(0,j+1)});
+      t0+=d+cu;
+    }
+    marks.push({at:t0,code:""});
+    t0+=gu*3-cu;
+  }
+  var total=(t0-start)*1000;
+  if(trace) marks.forEach(function(m){
+    later(function(){ if(tok===playTok) lightPath(m.code); },(m.at-ac.currentTime)*1000);
+  });
+  return new Promise(function(res){
+    later(function(){ if(tok===playTok){lightPath(""); res(true);} else res(false); },total+90);
+  });
+}
+
+/* ==========================================================================
+   5. THE TREE
+   Radial layout: the root is the beacon at the centre, a dit takes the first
+   half of a node's angular sector and a dah the second, so the whole chart is
+   a pinwheel. Geometry is in viewBox units (0..1000); the viewBox is then
+   cropped to whichever rings are showing, which is what makes "A–Z" mode big.
+   ========================================================================== */
+var RAD=[0,96,178,256,330,404],
+    NR=[0,16,14.5,13,11,9.5],
+    BW=[0,14,13,12,10,8.6], BL=[0,36,32,28,23,19],
+    LOFF=[0,32,30,27,23,20], FS=[0,30,27,24,20,16];
+var RINGS={letters:{depth:4,view:"128 128 744 744"},all:{depth:5,view:"58 58 884 884"}};
+var nodeMap={},edgeMap={};
+function polar(r,a){var t0=(a-90)*Math.PI/180; return [500+r*Math.cos(t0),500+r*Math.sin(t0)];}
+function angleOf(code){
+  var start=0,span=360;
+  for(var i=0;i<code.length;i++){ if(code[i]==="-") start+=span/2; span/=2; }
+  return start+span/2;
+}
+function buildTree(){
+  var maxD=RINGS[S.rings].depth, edges="",nodes="";
+  nodeMap={}; edgeMap={};
+  for(var d=1;d<=maxD;d++){
+    var list=[""];
+    for(var i=0;i<d;i++){ var n=[]; for(var j=0;j<list.length;j++){n.push(list[j]+".");n.push(list[j]+"-");} list=n; }
+    for(var c=0;c<list.length;c++){
+      var code=list[c],a=angleOf(code),p=polar(RAD[d],a),par=code.slice(0,-1),
+          pp=par?polar(RAD[d-1],angleOf(par)):[500,500],
+          ch=FROM[code]||null,alt=!ch&&ALT[code]?ALT[code]:null,
+          dit=code[code.length-1]===".";
+      edges+='<line class="edge" data-e="'+code+'" x1="'+pp[0].toFixed(1)+'" y1="'+pp[1].toFixed(1)+
+             '" x2="'+p[0].toFixed(1)+'" y2="'+p[1].toFixed(1)+'"/>';
+      var cls="n "+(dit?"dit":"dah")+(ch||alt?"":" empty")+(alt?" alt":"");
+      var shape;
+      if(!ch&&!alt) shape='<circle class="shape" cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="4.5"/>';
+      else if(dit) shape='<circle class="shape" cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="'+NR[d]+'"/>';
+      else shape='<rect class="shape" x="'+(-BW[d]/2)+'" y="'+(-BL[d]/2)+'" width="'+BW[d]+'" height="'+BL[d]+
+                 '" rx="'+(BW[d]/2)+'" transform="translate('+p[0].toFixed(1)+','+p[1].toFixed(1)+') rotate('+a.toFixed(2)+')"/>';
+      var lp=polar(RAD[d]+LOFF[d],a),label="";
+      if(ch||alt) label='<text class="lbl" x="'+lp[0].toFixed(1)+'" y="'+lp[1].toFixed(1)+'" font-size="'+FS[d]+'">'+
+                        (ch==="&"?"&amp;":(ch||alt))+"</text>";
+      nodes+='<g class="'+cls+'" data-code="'+code+'">'+shape+label+
+             '<circle class="hit" cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="'+Math.max(17,NR[d]+8)+'"/></g>';
+    }
+  }
+  var core='<g><circle class="core p1" cx="500" cy="500" r="30"/><circle class="core" cx="500" cy="500" r="18"/>'+
+    '<path class="core" d="M500 485 L500 515 M491 492 L500 483 L509 492" stroke-linecap="round" stroke-linejoin="round"/></g>';
+  var svg=$("#tree");
+  svg.setAttribute("viewBox",RINGS[S.rings].view);
+  svg.innerHTML='<g class="edges">'+edges+"</g>"+core+'<g class="nodes">'+nodes+"</g>";
+  $$("#tree .n").forEach(function(g){nodeMap[g.getAttribute("data-code")]=g});
+  $$("#tree .edge").forEach(function(e){edgeMap[e.getAttribute("data-e")]=e});
+}
+function clearCls(c){ $$("#tree ."+c).forEach(function(e){e.classList.remove(c)}); }
+function lightPath(code){
+  clearCls("lit");
+  for(var i=1;i<=code.length;i++){
+    var p=code.slice(0,i);
+    if(nodeMap[p]) nodeMap[p].classList.add("lit");
+    if(edgeMap[p]) edgeMap[p].classList.add("lit");
+  }
+}
+function setGhost(code){
+  clearCls("ghost");
+  if(code&&nodeMap[code]) nodeMap[code].classList.add("ghost");
+}
+function flashNode(ch,cls){
+  var code=CODE[ch]; if(!code||!nodeMap[code])return;
+  var g=nodeMap[code]; g.classList.add(cls);
+  setTimeout(function(){g.classList.remove(cls)},650);
+}
+$("#tree").addEventListener("click",function(ev){
+  var g=ev.target.closest?ev.target.closest(".n"):null; if(!g)return;
+  var code=g.getAttribute("data-code"),ch=FROM[code]||ALT[code];
+  if(tapNode(ch,code))return;
+  playCode(code);
+  $("#scopeHint").textContent=(ch||"·")+"  "+pretty(code);
+});
+
+/* ==========================================================================
+   6. READOUT
+   ========================================================================== */
+var glyph=$("#glyph"),symEl=$("#sym"),tape=$("#tape");
+function symHTML(code){
+  return code.split("").map(function(c){
+    return c==="."?'<span>&#183;</span>':'<span class="dah">&#8722;</span>';}).join("");
+}
+function paint(prospect){
+  var b=S.buffer+(prospect||"");
+  symEl.innerHTML=symHTML(b)||"";
+  var ch=b?(FROM[b]||ALT[b]||null):null;
+  glyph.textContent=ch||(b?"?":"·");
+  glyph.className="glyph"+(ch?"":" pending");
+  tape.innerHTML=esc(S.text.slice(-46)).replace(/¿/g,'<span class="err">¿</span>').replace(/ /g,"&nbsp;");
+}
+
+/* ==========================================================================
+   7. KEY ENGINE
+   ========================================================================== */
+var plate=$("#plate"),fill=$("#fill"),rail=$("#rail"),padBusy=false;
+function vibe(ms){ if(navigator.vibrate&&!matchMedia("(prefers-reduced-motion: reduce)").matches) navigator.vibrate(ms); }
+function pressStart(){
+  if(S.down||S.keyMode!=="straight")return;
+  audio(); S.down=true; S.tDown=performance.now();
+  if(!S.buffer) S.charStart=S.tDown;
+  toneOn(); document.body.classList.add("keying"); plate.classList.add("down"); vibe(8);
+}
+function pressEnd(){
+  if(!S.down)return; S.down=false;
+  var now=performance.now(),dur=now-S.tDown;
+  toneOff(); document.body.classList.remove("keying"); plate.classList.remove("down");
+  fill.style.width="0"; fill.classList.remove("over");
+  addSym(dur<unit()*2?".":"-",{start:S.tDown-S.charStart,dur:dur});
+  S.tUp=now; setGhost("");
+}
+function paddle(sym){
+  if(padBusy||S.keyMode!=="paddle")return;
+  audio(); padBusy=true;
+  var dur=unit()*(sym==="."?1:3),now=performance.now();
+  if(!S.buffer) S.charStart=now;
+  if(ac) beep(ac.currentTime+.01,dur/1000);
+  var el=sym==="."?$("#padDit"):$("#padDah"); el.classList.add("down"); vibe(sym==="."?8:16);
+  addSym(sym,{start:now-S.charStart,dur:dur});
+  S.tUp=now+dur;
+  setTimeout(function(){el.classList.remove("down"); padBusy=false;},dur);
+}
+function addSym(sym,rec){
+  if(S.buffer.length>=8){ S.buffer=""; S.els=[]; }
+  S.buffer+=sym; S.els.push({sym:sym,start:rec.start,dur:rec.dur});
+  paint(); lightPath(S.buffer);
+}
+function commitChar(){
+  var b=S.buffer,ch=FROM[b]||null,els=S.els;
+  S.buffer=""; S.els=[]; S.charStart=0;
+  S.text+=ch?ch:"¿";
+  if(ch) S.chars++;
+  analyze(b,ch,els);
+  paint(); lightPath("");
+  if(coach.on){ coachChar(ch,b); return; }
+  if(pending&&pending.type==="send") submit(ch);
+}
+function loop(){
+  var now=performance.now(),u=unit();
+  if(S.down){
+    var e=now-S.tDown;
+    fill.style.width=Math.min(e/(u*5),1)*100+"%";
+    fill.classList.toggle("over",e>=u*2);
+    var pros=e<u*2?".":"-";
+    setGhost(S.buffer+pros); paint(pros);
+  } else if(S.buffer&&now-S.tUp>gapUnit()*3){
+    commitChar();
+  } else if(!S.buffer&&S.text&&S.text.slice(-1)!==" "&&S.tUp&&now-S.tUp>gapUnit()*7){
+    S.text+=" "; S.tUp=0; paint();
+  }
+  requestAnimationFrame(loop);
+}
+
+/* ==========================================================================
+   8. FIST ANALYSIS — proportions inside one character, against the textbook
+   ========================================================================== */
+function mean(a){var s=0;for(var i=0;i<a.length;i++)s+=a[i];return s/a.length;}
+function clamp(v){return Math.max(0,Math.min(1,v));}
+function setMeter(id,val,txt,warn){
+  var m=$(id); $(".bar i",m).style.width=(val===null?0:Math.round(val*100))+"%";
+  $(".lab b",m).textContent=txt; m.classList.toggle("warn",!!warn);
+}
+function analyze(code,ch,els){
+  if(!els.length)return;
+  var dits=[],dahs=[],gaps=[],all=[];
+  for(var i=0;i<els.length;i++){
+    (els[i].sym==="."?dits:dahs).push(els[i].dur);
+    all.push(els[i].sym==="."?els[i].dur:els[i].dur/3);
+    if(i) gaps.push(els[i].start-(els[i-1].start+els[i-1].dur));
+  }
+  var uRef=dits.length?mean(dits):mean(dahs)/3;
+  var ratio=(dits.length&&dahs.length)?mean(dahs)/mean(dits):null;
+  var gapAvg=gaps.length?mean(gaps)/uRef:null;
+  var cv=0;
+  if(all.length>1){var m=mean(all),v=0;all.forEach(function(x){v+=(x-m)*(x-m)});cv=Math.sqrt(v/all.length)/m;}
+  var rScore=ratio!==null?clamp(1-Math.abs(ratio-3)/2.5):null;
+  var gScore=gapAvg!==null?clamp(1-Math.abs(gapAvg-1)/1.3):null;
+  var eScore=all.length>1?clamp(1-cv/.45):null;
+  var tScore=clamp(1-Math.abs(uRef/unit()-1)/1.4);
+  var parts=[],w=[];
+  if(rScore!==null){parts.push(rScore);w.push(3);}
+  if(gScore!==null){parts.push(gScore);w.push(2);}
+  if(eScore!==null){parts.push(eScore);w.push(2);}
+  parts.push(tScore); w.push(all.length>1?1:3);
+  var num=0,den=0; parts.forEach(function(p,i){num+=p*w[i];den+=w[i]});
+  var fist=Math.round(num/den*100);
+  $("#dial").style.setProperty("--p",fist);
+  $("#fistScore").textContent=fist;
+  setMeter("#m-ratio",rScore,ratio!==null?ratio.toFixed(1)+" : 1":"—",rScore!==null&&rScore<.6);
+  setMeter("#m-gap",gScore,gapAvg!==null?gapAvg.toFixed(1)+" u":"—",gScore!==null&&gScore<.6);
+  setMeter("#m-even",eScore,eScore!==null?Math.round(eScore*100)+"%":"—",eScore!==null&&eScore<.6);
+  S.fistSum+=fist; S.fistN++;
+  if(fist>S.bestFist){S.bestFist=fist; save();}
+  $("#statChars").textContent=S.chars;
+  $("#statBest").textContent=S.bestFist||"—";
+  $("#statAvg").textContent=S.fistN?Math.round(S.fistSum/S.fistN):"—";
+  $("#rhythmChar").textContent=(ch||"?")+"  "+pretty(code);
+  $("#rhythmIdeal").textContent=t("fist.at",{n:S.wpm});
+  renderRhythm(els,code);
+}
+function renderRhythm(els,code){
+  var you=$("#trkYou"),ideal=$("#trkIdeal");
+  you.innerHTML=""; ideal.innerHTML="";
+  var last=els[els.length-1],total=last.start+last.dur;
+  if(total<=0)return;
+  els.forEach(function(e){
+    you.insertAdjacentHTML("beforeend",'<b class="'+(e.sym==="."?"dit":"dah")+'" style="left:'+
+      (e.start/total*100)+'%;width:'+Math.max(e.dur/total*100,1.2)+'%"></b>');
+  });
+  var t0=0,its=[];
+  code.split("").forEach(function(c){var d=c==="."?1:3; its.push({sym:c,start:t0,dur:d}); t0+=d+1;});
+  var itot=t0-1;
+  its.forEach(function(e){
+    ideal.insertAdjacentHTML("beforeend",'<b class="'+(e.sym==="."?"dit":"dah")+'" style="left:'+
+      (e.start/itot*100)+'%;width:'+(e.dur/itot*100)+'%"></b>');
+  });
+}
+
+/* ==========================================================================
+   9. INPUT WIRING
+   ========================================================================== */
+plate.addEventListener("pointerdown",function(e){e.preventDefault(); pressStart();});
+["pointerup","pointercancel","pointerleave"].forEach(function(ev){
+  plate.addEventListener(ev,function(e){e.preventDefault(); pressEnd();});
+});
+window.addEventListener("pointerup",function(){ if(S.down) pressEnd(); });
+$("#padDit").addEventListener("pointerdown",function(e){e.preventDefault();paddle(".")});
+$("#padDah").addEventListener("pointerdown",function(e){e.preventDefault();paddle("-")});
+function inField(e){var n=e.target&&e.target.tagName; return n==="INPUT"||n==="TEXTAREA";}
+document.addEventListener("keydown",function(e){
+  if(inField(e))return;
+  if(e.key===" "||e.code==="Space"){
+    e.preventDefault(); if(e.repeat)return;
+    if(S.keyMode==="paddle") paddle("."); else pressStart();
+    return;
+  }
+  if(S.keyMode==="paddle"&&(e.key==="ArrowLeft"||e.key==="ArrowRight")){
+    e.preventDefault(); paddle(e.key==="ArrowLeft"?".":"-"); return;
+  }
+  if(e.key==="Backspace"){e.preventDefault(); S.text=S.text.slice(0,-1); paint(); return;}
+  if(e.key==="Escape"){ if($(".scrim")) closeModal(); else clearTape(); return; }
+  var c=e.key.toUpperCase();
+  if(c.length===1&&CODE[c]){
+    if(answerChar(c))return;
+    if(S.tab==="play"||S.tab==="learn"){
+      playCode(CODE[c]);
+      $("#scopeHint").textContent=c+"  "+pretty(CODE[c]);
+    }
+  }
+});
+document.addEventListener("keyup",function(e){
+  if((e.key===" "||e.code==="Space")&&S.keyMode==="straight"){e.preventDefault(); pressEnd();}
+});
+plate.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();pressStart();}});
+plate.addEventListener("keyup",function(e){if(e.key==="Enter"){e.preventDefault();pressEnd();}});
+$("#padDit").addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();paddle(".")}});
+$("#padDah").addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();paddle("-")}});
+function clearTape(){S.text="";S.buffer="";S.els=[];lightPath("");paint();}
+$("#clearBtn").addEventListener("click",clearTape);
+$("#undoBtn").addEventListener("click",function(){S.text=S.text.slice(0,-1);paint();});
+
+/* ==========================================================================
+   10. CHROME — tabs, theme, language, settings, modals
+   ========================================================================== */
+function setTab(t2){
+  S.tab=t2;
+  $$(".tabs button").forEach(function(b){b.setAttribute("aria-selected",b.dataset.tab===t2?"true":"false")});
+  ["play","learn","drill","send"].forEach(function(n){ $("#p-"+n).hidden=n!==t2; });
+  if(t2!=="learn") quitLesson(true);
+  if(t2!=="drill") stopDrill(true);
+  if(t2==="send") renderTx();
+  if(coach.on&&t2!=="play") coachEnd();
+}
+$$(".tabs button").forEach(function(b){b.addEventListener("click",function(){setTab(b.dataset.tab)})});
+$$(".mode-sw button").forEach(function(b){
+  b.addEventListener("click",function(){
+    S.keyMode=b.dataset.key; save();
+    $$(".mode-sw button").forEach(function(x){x.setAttribute("aria-pressed",x===b?"true":"false")});
+    rail.classList.toggle("paddle",S.keyMode==="paddle");
+  });
+});
+$$("[data-rings]").forEach(function(b){
+  b.addEventListener("click",function(){
+    S.rings=b.dataset.rings; save();
+    $$("[data-rings]").forEach(function(x){x.setAttribute("aria-pressed",x===b?"true":"false")});
+    buildTree(); lightPath(S.buffer);
+  });
+});
+function prefersDark(){return matchMedia("(prefers-color-scheme: dark)").matches;}
+function isDark(){return S.theme==="dark"||(S.theme==="auto"&&prefersDark());}
+function applyTheme(){
+  var root=document.documentElement;
+  if(S.theme==="auto") root.removeAttribute("data-theme"); else root.setAttribute("data-theme",S.theme);
+  $("#themeBtn").innerHTML=isDark()?"&#9728;":"&#9789;";
+  var m=document.querySelector('meta[name="theme-color"]');
+  if(m) m.setAttribute("content",isDark()?"#0d181d":"#e7eeec");
+}
+$("#themeBtn").addEventListener("click",function(){ S.theme=isDark()?"light":"dark"; save(); applyTheme(); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",function(){ if(S.theme==="auto") applyTheme(); });
+$("#langBtn").addEventListener("click",function(){
+  setLang(LANGS[(LANGS.indexOf(lang)+1)%LANGS.length]);
+});
+function bindRange(id,prop,fmt,after){
+  var el=$(id);
+  function upd(){
+    var v=+el.value; S[prop]=prop==="vol"?v/100:v;
+    el.style.setProperty("--fill",(v-el.min)/(el.max-el.min)*100+"%");
+    if(fmt)fmt(v); if(after)after(); save();
+  }
+  el.addEventListener("input",upd); return upd;
+}
+/* speed has two sliders (header + popover); one setter keeps them in step */
+function setWpm(v){
+  S.wpm=v;
+  [["#wpm","#wpmv",String(v)],["#wpm2","#wpm2v",v+" wpm"]].forEach(function(p){
+    var el=$(p[0]);
+    if(+el.value!==v) el.value=v;
+    el.style.setProperty("--fill",(v-el.min)/(el.max-el.min)*100+"%");
+    $(p[1]).textContent=p[2];
+  });
+  if(+$("#farn").value>S.wpm){ $("#farn").value=S.wpm; updFarn(); }
+  save();
+}
+var updWpm=function(){setWpm(+$("#wpm").value)};
+$("#wpm").addEventListener("input",updWpm);
+$("#wpm2").addEventListener("input",function(){setWpm(+$("#wpm2").value)});
+var updTone=bindRange("#tone","tone",function(v){$("#toneV").textContent=v+" Hz"},function(){if(liveOsc)liveOsc.frequency.value=S.tone;});
+var updVol=bindRange("#vol","vol",function(v){$("#volV").textContent=v+"%"},setVol);
+var updFarn=bindRange("#farn","farn",function(v){$("#farnV").textContent=v+" wpm"});
+$("#gearBtn").addEventListener("click",function(){
+  var p=$("#pop"); p.hidden=!p.hidden; this.setAttribute("aria-expanded",String(!p.hidden));
+});
+document.addEventListener("click",function(e){
+  var p=$("#pop");
+  if(!p.hidden&&!p.contains(e.target)&&e.target!==$("#gearBtn")){p.hidden=true;$("#gearBtn").setAttribute("aria-expanded","false");}
+});
+function openModal(html,onOpen){
+  closeModal();
+  var d=document.createElement("div"); d.className="scrim";
+  d.innerHTML='<div class="card sheet" role="dialog" aria-modal="true">'+html+"</div>";
+  d.addEventListener("click",function(e){if(e.target===d)closeModal()});
+  document.body.appendChild(d);
+  if(onOpen)onOpen(d);
+  var b=d.querySelector("button"); if(b)b.focus();
+}
+function closeModal(){var d=$(".scrim"); if(d)d.remove();}
+window.ditdahCloseModal=closeModal;
+$("#helpBtn").addEventListener("click",function(){
+  openModal("<h2>"+t("help.title")+'</h2><p class="note">'+t("help.body")+"</p>"+
+  '<div class="keys">'+
+  '<div><span class="kbd">space</span><span>'+t("help.k1")+"</span></div>"+
+  '<div><span><span class="kbd">&#8592;</span> <span class="kbd">&#8594;</span></span><span>'+t("help.k2")+"</span></div>"+
+  '<div><span class="kbd">A&#8211;Z</span><span>'+t("help.k3")+"</span></div>"+
+  '<div><span class="kbd">&#9003;</span><span>'+t("help.k4")+"</span></div>"+
+  '<div><span class="kbd">esc</span><span>'+t("help.k5")+"</span></div>"+
+  '</div><p class="note">'+t("help.foot")+"</p>"+
+  '<div class="row" style="margin-top:18px"><button class="btn primary" onclick="ditdahCloseModal()">'+t("btn.got")+"</button>"+
+  '<button class="btn" id="introBtn">'+t("help.intro")+"</button></div>",
+  function(d){
+    $("#introBtn",d).addEventListener("click",function(){ closeModal(); setTab("play"); coachStart(); });
+  });
+});
+$("#chartBtn").addEventListener("click",function(){
+  function tbl(list){return "<table>"+list.map(function(c){
+    return "<tr><td>"+(c==="&"?"&amp;":esc(c))+"</td><td>"+pretty(CODE[c])+"</td></tr>";
+  }).join("")+"</table>";}
+  var punct=Object.keys(CODE).filter(function(c){return LETTERS.indexOf(c)<0&&DIGITS.indexOf(c)<0});
+  openModal("<h2>"+t("chart.title")+'</h2><p class="note">'+t("chart.note")+"</p>"+
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 22px">'+
+    tbl(LETTERS)+tbl(DIGITS)+tbl(punct)+"</div>"+
+    '<div class="row" style="margin-top:18px"><button class="btn primary" onclick="ditdahCloseModal()">'+t("btn.close")+"</button></div>");
+});
+
+/* ==========================================================================
+   11. QUESTIONS — shared by the academy and the drills
+   ========================================================================== */
+var pending=null,judgeFn=null;
+function submit(given){
+  if(!pending)return false;
+  var ok=given===pending.ch,f=judgeFn;
+  pending=null; if(f)f(ok,given);
+  return true;
+}
+function answerChar(c){ if(pending&&pending.type==="ear"){submit(c);return true;} return false; }
+function tapNode(ch,code){ if(ch&&pending&&pending.type==="ear"){submit(ch);return true;} return false; }
+function pick(a){return a[Math.floor(Math.random()*a.length)];}
+
+/* ==========================================================================
+   12. ACADEMY
+   ========================================================================== */
+var viewLevel=1,lesson=null;
+function renderLevels(){
+  var box=$("#levels"); if(!box)return; box.innerHTML="";
+  LEVELS.forEach(function(chars,i){
+    var n=i+1,b=document.createElement("button");
+    b.className="lv"+(S.done[n]?" done":"")+(n===viewLevel?" cur":"");
+    b.textContent=n; b.disabled=n>S.level; b.title=chars.join(" ");
+    b.addEventListener("click",function(){viewLevel=n; renderLevels(); renderChars();});
+    box.appendChild(b);
+  });
+}
+function renderChars(){
+  var chars=LEVELS[viewLevel-1],box=$("#learnChars"); if(!box)return;
+  box.innerHTML="";
+  chars.forEach(function(c){
+    box.insertAdjacentHTML("beforeend",'<span class="chip"><b>'+c+"</b><i>"+pretty(CODE[c])+"</i></span>");
+  });
+  $("#learnSub").textContent=t("learn.level",{n:viewLevel,m:LEVELS.length,chars:chars.join(t("learn.and"))})+
+    (S.done[viewLevel]?t("learn.passed"):"");
+}
+$("#studyBtn").addEventListener("click",function(){
+  var chars=LEVELS[viewLevel-1],i=0;
+  (function next(){
+    if(i>=chars.length)return;
+    var c=chars[i++];
+    $("#learnTip").innerHTML=t("learn.studying",{ch:c,code:pretty(CODE[c]),words:words(CODE[c])});
+    playText(c).then(function(ok){ if(ok) setTimeout(next,420); });
+  })();
+});
+$("#startLesson").addEventListener("click",startLesson);
+$("#quitLesson").addEventListener("click",function(){quitLesson()});
+$("#replayBtn").addEventListener("click",function(){
+  if(pending&&pending.type==="ear") playText(pending.ch,{trace:false});
+});
+function startLesson(){
+  var mine=LEVELS[viewLevel-1],older=[];
+  for(var i=0;i<viewLevel-1;i++) older=older.concat(LEVELS[i]);
+  var qs=[];
+  for(var q=0;q<12;q++){
+    var ch=(older.length&&q%4===3)?pick(older):pick(mine);
+    qs.push({ch:ch,type:q%2===0?"ear":"send"});
+  }
+  lesson={qs:qs,i:0,score:0};
+  $("#learnHome").hidden=true; $("#learnRun").hidden=false;
+  clearTape(); askLesson();
+}
+function quitLesson(silent){
+  if(!lesson)return; lesson=null; pending=null; stopAll();
+  $("#learnHome").hidden=false; $("#learnRun").hidden=true;
+  if(!silent) renderChars();
+}
+function askLesson(){
+  if(!lesson)return;
+  if(lesson.i>=lesson.qs.length) return endLesson();
+  var q=lesson.qs[lesson.i],p=$("#lessonPrompt");
+  $("#lessonBar").style.width=lesson.i/lesson.qs.length*100+"%";
+  $("#lessonScore").textContent=t("learn.scoreOf",{a:lesson.score,b:lesson.qs.length});
+  p.className="prompt";
+  judgeFn=function(ok,given){
+    lesson.score+=ok?1:0;
+    p.className="prompt "+(ok?"ok":"no");
+    $("#lessonQ").textContent=q.ch;
+    $("#lessonSay").innerHTML=ok?t("q.correct",{code:pretty(CODE[q.ch])})
+      :t("q.wrong",{ch:q.ch,code:pretty(CODE[q.ch])})+(given?t("q.gave",{given:given}):"");
+    flashNode(q.ch,ok?"right":"wrong");
+    lesson.i++;
+    setTimeout(askLesson,ok?700:1400);
+  };
+  if(q.type==="ear"){
+    $("#lessonQ").textContent="?";
+    $("#lessonSay").textContent=t("q.listen");
+    pending={type:"ear",ch:q.ch};
+    playText(q.ch,{trace:false});
+  }else{
+    $("#lessonQ").textContent=q.ch;
+    $("#lessonSay").innerHTML=t("q.send",{code:pretty(CODE[q.ch])});
+    S.buffer=""; S.els=[]; paint();
+    pending={type:"send",ch:q.ch};
+  }
+}
+function endLesson(){
+  var sc=lesson.score,n=lesson.qs.length,passed=sc>=10;
+  lesson=null; pending=null;
+  $("#learnHome").hidden=false; $("#learnRun").hidden=true;
+  if(passed){
+    S.done[viewLevel]=true;
+    if(viewLevel===S.level&&S.level<LEVELS.length) S.level++;
+    save();
+  }
+  renderLevels(); renderChars();
+  var next=S.level<=LEVELS.length&&passed
+    ? t("res.next",{n:Math.min(S.level,LEVELS.length),chars:LEVELS[Math.min(S.level,LEVELS.length)-1].join(t("learn.and"))})
+    : t("res.last");
+  if(passed&&viewLevel===LEVELS.length&&S.done[LEVELS.length]) next=t("res.last");
+  openModal("<h2>"+(passed?t("res.pass"):t("res.fail"))+'</h2><p class="note">'+
+    (passed?t("res.passBody",{a:sc,b:n,next:next}):t("res.failBody",{a:sc,b:n}))+
+    '</p><div class="row" style="margin-top:18px"><button class="btn primary" onclick="ditdahCloseModal()">'+
+    t("btn.back")+"</button></div>");
+}
+
+/* ==========================================================================
+   13. DRILLS
+   ========================================================================== */
+var drill=null;
+$$("[data-pool]").forEach(function(b){
+  b.addEventListener("click",function(){
+    S.pool=b.dataset.pool;
+    $$("[data-pool]").forEach(function(x){x.setAttribute("aria-pressed",x===b?"true":"false")});
+  });
+});
+$$("[data-game]").forEach(function(b){b.addEventListener("click",function(){startDrill(b.dataset.game)})});
+$("#quitDrill").addEventListener("click",function(){stopDrill()});
+function poolChars(){
+  if(S.pool==="letters")return LETTERS.slice();
+  if(S.pool==="all")return LETTERS.concat(DIGITS);
+  var u=unlocked(); return u.length?u:["K","M"];
+}
+function startDrill(game){
+  drill={game:game,score:0,streak:0,end:Date.now()+60000,pool:poolChars()};
+  $("#drillHome").hidden=true; $("#drillRun").hidden=false;
+  clearTape(); tickDrill(); askDrill();
+  drill.timer=setInterval(tickDrill,150);
+}
+function tickDrill(){
+  if(!drill)return;
+  var left=Math.max(0,(drill.end-Date.now())/1000);
+  $("#drillTime").textContent=left.toFixed(0);
+  $("#drillBar").style.width=left/60*100+"%";
+  if(left<=0) endDrill();
+}
+function stopDrill(){
+  if(!drill)return; clearInterval(drill.timer); drill=null; pending=null; stopAll();
+  $("#drillHome").hidden=false; $("#drillRun").hidden=true;
+}
+function askDrill(){
+  if(!drill)return;
+  var ch=pick(drill.pool),p=$("#drillPrompt");
+  p.className="prompt";
+  judgeFn=function(ok,given){
+    if(!drill)return;
+    if(ok){ drill.streak++; drill.score+=10+Math.min(drill.streak,10)*2; }
+    else drill.streak=0;
+    flashNode(ch,ok?"right":"wrong");
+    p.className="prompt "+(ok?"ok":"no");
+    if(!ok){ $("#drillQ").textContent=ch; $("#drillSay").innerHTML=t("d.was",{ch:ch,code:pretty(CODE[ch])}); }
+    $("#drillScore").textContent=drill.score;
+    $("#drillStreak").textContent=drill.streak;
+    setTimeout(askDrill,ok?260:900);
+  };
+  if(drill.game==="ear"){
+    $("#drillQ").textContent="?";
+    $("#drillSay").textContent=t("d.ear");
+    pending={type:"ear",ch:ch};
+    playText(ch,{trace:false});
+  }else{
+    $("#drillQ").textContent=ch;
+    $("#drillSay").textContent=t("d.send");
+    S.buffer=""; S.els=[]; paint();
+    pending={type:"send",ch:ch};
+  }
+}
+function endDrill(){
+  if(!drill)return;
+  var g=drill.game,sc=drill.score,rec=false;
+  if(g==="ear"&&sc>S.bestEar){S.bestEar=sc;rec=true;}
+  if(g==="send"&&sc>S.bestSend){S.bestSend=sc;rec=true;}
+  if(rec)save();
+  stopDrill();
+  $("#bestEar").textContent=S.bestEar; $("#bestSend").textContent=S.bestSend;
+  openModal("<h2>"+t("res.time")+'</h2><p class="note">'+t("res.points",{n:sc})+
+    (rec?t("res.record"):t("res.best",{n:g==="ear"?S.bestEar:S.bestSend}))+
+    '</p><div class="row" style="margin-top:18px"><button class="btn primary" onclick="ditdahCloseModal()">'+
+    t("btn.later")+"</button></div>");
+}
+
+/* ==========================================================================
+   14. SEND — text ⇄ morse, playback, and the secret link
+   ========================================================================== */
+var txIn=$("#txIn"),txOut=$("#txOut");
+$$("[data-dir]").forEach(function(b){
+  b.addEventListener("click",function(){
+    S.dir=b.dataset.dir;
+    $$("[data-dir]").forEach(function(x){x.setAttribute("aria-pressed",x===b?"true":"false")});
+    renderTx();
+  });
+});
+function encode(txt){
+  return txt.toUpperCase().split(/\s+/).filter(Boolean).map(function(w){
+    return w.split("").map(function(c){return CODE[c]||""}).filter(Boolean).join(" ");
+  }).join(" / ");
+}
+function decode(m){
+  return m.replace(/[·•]/g,".").replace(/[−–—]/g,"-")
+    .split(/\s*\/\s*|\s{3,}/).map(function(w){
+      return w.trim().split(/\s+/).filter(Boolean).map(function(x){return FROM[x]||"¿"}).join("");
+    }).filter(Boolean).join(" ");
+}
+function prettyMorse(m){
+  return m.split("").map(function(c){
+    if(c===".")return '<span class="d">·</span>';
+    if(c==="-")return '<span class="h">−</span>';
+    if(c==="/")return '<span class="sp">/</span>';
+    return c===" "?" ":esc(c);
+  }).join("");
+}
+function renderTx(){
+  if(!txOut)return;
+  if(S.dir==="enc") txOut.innerHTML=prettyMorse(encode(txIn.value))||'<span class="sp">…</span>';
+  else txOut.textContent=decode(txIn.value)||"…";
+}
+txIn.addEventListener("input",renderTx);
+$("#playTx").addEventListener("click",function(){
+  var x=S.dir==="enc"?txIn.value:decode(txIn.value);
+  if(x.trim()) playText(x);
+});
+$("#stopTx").addEventListener("click",stopAll);
+function copyText(str,btn,label){
+  function done(){
+    var o=btn.textContent; btn.textContent=label; btn.classList.add("copied");
+    setTimeout(function(){btn.textContent=o; btn.classList.remove("copied")},1500);
+  }
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(str).then(done,function(){});
+  else{
+    var a=document.createElement("textarea"); a.value=str; document.body.appendChild(a); a.select();
+    try{document.execCommand("copy")}catch(e){} a.remove(); done();
+  }
+}
+$("#copyTx").addEventListener("click",function(){
+  copyText(S.dir==="enc"?encode(txIn.value):decode(txIn.value),this,t("send.copied"));
+});
+function b64e(s){return btoa(unescape(encodeURIComponent(s))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");}
+function b64d(s){s=s.replace(/-/g,"+").replace(/_/g,"/"); while(s.length%4)s+="="; return decodeURIComponent(escape(atob(s)));}
+$("#linkTx").addEventListener("click",function(){
+  var x=(S.dir==="enc"?txIn.value:decode(txIn.value)).trim();
+  if(!x){ $("#txNote").textContent=t("send.empty"); return; }
+  copyText(location.origin+location.pathname+"#tx="+b64e(x.toUpperCase()),this,t("send.linkCopied"));
+  $("#txNote").textContent=t("send.linkNote");
+});
+function incoming(){
+  var m=/#tx=([A-Za-z0-9_-]+)/.exec(location.hash); if(!m)return;
+  var msg=""; try{msg=b64d(m[1])}catch(e){return;}
+  if(!msg)return;
+  history.replaceState(null,"",location.pathname+location.search);
+  openModal("<h2>"+t("rx.title")+'</h2><p class="note">'+t("rx.note")+"</p>"+
+    '<div class="row" style="margin:16px 0"><button class="btn primary" id="rxPlay">'+t("btn.play")+"</button>"+
+    '<button class="btn" id="rxSlow">'+t("rx.slow")+'</button><button class="btn" id="rxShow">'+t("rx.reveal")+"</button></div>"+
+    '<input type="text" id="rxGuess" placeholder="'+t("rx.ph")+'" spellcheck="false">'+
+    '<div class="out mono" id="rxOut" style="margin-top:13px">'+prettyMorse(encode(msg))+"</div>"+
+    '<div class="row"><button class="btn" onclick="ditdahCloseModal()">'+t("btn.close")+"</button>"+
+    '<span class="note" id="rxMsg" style="margin-left:auto"></span></div>',
+  function(d){
+    var g=$("#rxGuess",d),out=$("#rxMsg",d);
+    $("#rxPlay",d).addEventListener("click",function(){playText(msg,{trace:false})});
+    $("#rxSlow",d).addEventListener("click",function(){
+      var w=S.wpm,f=S.farn; S.wpm=9; S.farn=5;
+      playText(msg,{trace:false}).then(function(){S.wpm=w;S.farn=f;});
+    });
+    $("#rxShow",d).addEventListener("click",function(){ g.value=msg; out.textContent=t("rx.was"); });
+    g.addEventListener("input",function(){
+      var a=g.value.toUpperCase().replace(/\s+/g," ").trim(),b=msg.toUpperCase().replace(/\s+/g," ").trim();
+      out.className="note"+(a===b?" copied":"");
+      out.textContent=a===b?t("rx.perfect"):"";
+    });
+  });
+}
+
+/* ==========================================================================
+   15. COACH — the sixty-second first run. Teaches E, T and I by doing.
+   ========================================================================== */
+var COACH=[{ch:"E",title:"coach.title1",body:"coach.b1",got:"coach.gotE"},
+           {ch:"T",title:"coach.title2",body:"coach.b2",got:"coach.gotT"},
+           {ch:"I",title:"coach.title3",body:"coach.b3",got:"coach.gotI"}];
+var coach={on:false,step:0,msg:null};
+function coachStart(){
+  coach.on=true; coach.step=0; coach.msg=null;
+  $("#coach").hidden=false; coachRender();
+}
+function coachEnd(){
+  coach.on=false; $("#coach").hidden=true;
+  if(!S.seenCoach){ S.seenCoach=true; save(); }
+}
+function coachRender(){
+  var box=$(".grow",$("#coach"));
+  if(coach.step>=COACH.length){
+    box.innerHTML='<div class="step">'+t("coach.doneTitle")+'</div><div class="body">'+t("coach.done")+"</div>"+
+      '<div class="row" style="margin-top:11px"><button class="btn primary" id="cLearn">'+t("coach.learn")+"</button>"+
+      '<button class="btn" id="cStay">'+t("coach.stay")+"</button></div>";
+    $("#cLearn").addEventListener("click",function(){ coachEnd(); setTab("learn"); });
+    $("#cStay").addEventListener("click",coachEnd);
+    $("#coachSkip").hidden=true;
+    return;
+  }
+  var st=COACH[coach.step],dots="";
+  for(var i=0;i<COACH.length;i++) dots+='<i class="'+(i<coach.step?"done":i===coach.step?"on":"")+'"></i>';
+  box.innerHTML='<div class="step">'+t(st.title)+'</div><div class="body">'+(coach.msg||t(st.body))+"</div>"+
+    '<div class="dots">'+dots+"</div>";
+}
+function coachChar(ch,code){
+  var st=COACH[coach.step]; if(!st)return;
+  if(ch===st.ch){
+    coach.msg=t(st.got);
+    coachRender();
+    setTimeout(function(){
+      if(!coach.on)return;
+      coach.step++; coach.msg=null; coachRender();
+      if(coach.step>=COACH.length){ S.seenCoach=true; save(); }
+    },1700);
+  }else{
+    coach.msg=ch?t("coach.retry",{ch:ch}):t("coach.retryNone");
+    coachRender();
+  }
+}
+$("#coachSkip").addEventListener("click",coachEnd);
+
+/* ==========================================================================
+   16. BOOT
+   ========================================================================== */
+function boot(){
+  load();
+  lang=S.lang||((navigator.language||"en").toLowerCase().indexOf("es")===0?"es":"en");
+  applyTheme();
+  buildTree();
+  $$("[data-rings]").forEach(function(b){b.setAttribute("aria-pressed",b.dataset.rings===S.rings?"true":"false")});
+  $("#wpm").value=S.wpm; updWpm();
+  $("#tone").value=S.tone; updTone();
+  $("#vol").value=Math.round(S.vol*100); updVol();
+  $("#farn").value=Math.min(S.farn,S.wpm); updFarn();
+  $$(".mode-sw button").forEach(function(b){b.setAttribute("aria-pressed",b.dataset.key===S.keyMode?"true":"false")});
+  rail.classList.toggle("paddle",S.keyMode==="paddle");
+  $("#bestEar").textContent=S.bestEar; $("#bestSend").textContent=S.bestSend;
+  $("#statBest").textContent=S.bestFist||"—";
+  viewLevel=S.level;
+  applyLang();
+  requestAnimationFrame(loop);
+  incoming();
+  window.addEventListener("hashchange",incoming);
+  if(!S.seenCoach&&!location.hash) setTimeout(coachStart,700);
+}
+/* Test/debug handle. Not used by the page itself — see CLAUDE.md. */
+window.ditdah={t:t,I18N:I18N,LANGS:LANGS,S:S,CODE:CODE,setLang:setLang,coachStart:coachStart,
+               setTab:setTab,playText:playText,buildTree:buildTree};
+boot();
+})();
+</script>
+</body>
+</html>
